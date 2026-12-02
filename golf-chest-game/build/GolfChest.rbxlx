@@ -1,0 +1,3751 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><Item class="ReplicatedStorage" referent="RBX0000000D"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="Folder" referent="RBX0000000C"><Properties><string name="Name">Shared</string></Properties><Item class="ModuleScript" referent="RBX0000000A"><Properties><string name="Name">ModelLibrary</string><ProtectedString name="Source"><![CDATA[-- ModelLibrary (prompt 4): every 3D model of the game behind one entry point.
+--
+--   local ModelLibrary = require(ReplicatedStorage.Shared.ModelLibrary)
+--   local chest = ModelLibrary.build("GolfTreasureChest", CFrame.new(0, 0, 0), { tier = 3 })
+--
+-- Every builder returns a Model whose PrimaryPart is an invisible part called Root, placed so
+-- that `cframe` is the point where the model stands on the ground (its base centre).
+-- Pets are not built here: makePet lives in the lucky system (prompt 3) and is plugged in with
+-- ModelLibrary.setPetBuilder(fn). Until then a simple blocky placeholder is used.
+
+local RunService = game:GetService("RunService")
+
+local Build = require(script.Build)
+local Golf = require(script.Golf)
+local Station = require(script.PracticeStation)
+local Stalls = require(script.Stalls)
+local Pens = require(script.Pens)
+local Landmarks = require(script.Landmarks)
+local Characters = require(script.Characters)
+local Nature = require(script.Nature)
+local WorldKits = require(script.WorldKits)
+local Palette = require(script.Parent.Palette)
+
+local ModelLibrary = {}
+
+ModelLibrary.Build = Build
+ModelLibrary.Palette = Palette
+ModelLibrary.Golf = Golf
+ModelLibrary.Station = Station
+ModelLibrary.Pens = Pens
+ModelLibrary.Landmarks = Landmarks
+ModelLibrary.WorldKits = WorldKits
+
+-- name -> builder(cframe, options) -> Model
+local builders: { [string]: (CFrame, any?) -> Model } = {
+	GolfTreasureChest = Golf.GolfTreasureChest,
+	PracticeChest = Golf.PracticeChest,
+	GolfClub = Golf.GolfClub,
+	GolfBall = Golf.GolfBall,
+	Tee = Golf.Tee,
+	GolfPracticeStation = Station.GolfPracticeStation,
+	SellStall = Stalls.SellStall,
+	TreasureChestShop = Stalls.TreasureChestShop,
+	PetPen = Pens.PetPen,
+	PenSign = Pens.PenSign,
+	PlacementCircle = Pens.PlacementCircle,
+	PetNameTag = Pens.PetNameTag,
+	EventFreezeCapsule = Landmarks.EventFreezeCapsule,
+	QuestNpcDesk = Landmarks.QuestNpcDesk,
+	LeaderboardWall = Landmarks.LeaderboardWall,
+	AdventCalendarHouse = Landmarks.AdventCalendarHouse,
+	DailyRewardStation = Landmarks.DailyRewardStation,
+	FreePetGiftBox = Landmarks.FreePetGiftBox,
+	PlotSign = Landmarks.PlotSign,
+	BlueCrate = Landmarks.BlueCrate,
+	Bench = Landmarks.Bench,
+	BrickStack = Landmarks.BrickStack,
+	NoobNpc = Characters.NoobNpc,
+	QuestNpc = Characters.QuestNpc,
+	VoxelTree = Nature.VoxelTree,
+	RockCluster = Nature.RockCluster,
+	LampPost = Nature.LampPost,
+	WorldEntranceBillboard = Nature.WorldEntranceBillboard,
+	LaneMarker = Nature.LaneMarker,
+}
+
+-- World kit props are reachable by name too (e.g. "AcaciaTree", "FerrisWheel").
+for _, worldName in WorldKits.Order do
+	for _, entry in WorldKits.worldKit(worldName) do
+		if not builders[entry.name] then
+			builders[entry.name] = function(cf: CFrame, options: any?)
+				return entry.build(cf, (options and options.seed) or 1)
+			end
+		end
+	end
+end
+
+function ModelLibrary.build(name: string, cframe: CFrame?, options: any?): Model
+	local fn = builders[name]
+	if not fn then
+		error("ModelLibrary.build: unknown model '" .. tostring(name) .. "'")
+	end
+	local model = fn(cframe or CFrame.new(), options)
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
+	return model
+end
+
+function ModelLibrary.has(name: string): boolean
+	return builders[name] ~= nil
+end
+
+function ModelLibrary.names(): { string }
+	local list = {}
+	for name in builders do
+		table.insert(list, name)
+	end
+	table.sort(list)
+	return list
+end
+
+-- Re-exported model functions (prompt 4 names them explicitly)
+ModelLibrary.chestSkin = Golf.chestSkin
+ModelLibrary.applyChestSkin = Golf.applyChestSkin
+ModelLibrary.setSilhouette = Golf.setSilhouette
+ModelLibrary.setHeight = Golf.setHeight
+ModelLibrary.openChest = Golf.openChest
+ModelLibrary.clubSkin = Golf.clubSkin
+ModelLibrary.attachClub = Golf.attachClub
+ModelLibrary.detachClub = Golf.detachClub
+ModelLibrary.applyLevel = Station.applyLevel
+ModelLibrary.setStationBillboard = Station.setBillboard
+ModelLibrary.dropGift = Landmarks.dropGift
+ModelLibrary.openGift = Landmarks.openGift
+ModelLibrary.petNameTag = Pens.petNameTag
+ModelLibrary.worldKit = WorldKits.worldKit
+ModelLibrary.stall = Stalls.stall
+
+----------------------------------------------------------------------------------------
+-- Pets: placeholder until the lucky system (prompt 3) registers makePet
+----------------------------------------------------------------------------------------
+local petBuilder: ((number, any?) -> Model)? = nil
+
+function ModelLibrary.setPetBuilder(fn: (number, any?) -> Model)
+	petBuilder = fn
+end
+
+local function placeholderPet(petId: number, variant: any?): Model
+	local m, root = Build.model("Pet " .. tostring(petId), Vector3.new(3, 3, 4))
+	root.CFrame = CFrame.new(0, 2, 0)
+	local hue = (petId * 0.137) % 1
+	local col = Color3.fromHSV(hue, 0.55, 0.95)
+	Build.brick(Vector3.new(3, 2.4, 4), col, CFrame.new(0, 2, 0), m, { name = "Body" })
+	Build.brick(Vector3.new(2.4, 2.2, 2.2), col:Lerp(Color3.new(1, 1, 1), 0.15), CFrame.new(0, 3.6, -2.2), m, { name = "Head" })
+	for _, x in { -0.55, 0.55 } do
+		Build.part(Vector3.new(0.45, 0.6, 0.1), Palette.Black, CFrame.new(x, 3.8, -3.32), m, { name = "Eye", decor = true })
+	end
+	for _, x in { -1, 1 } do
+		for _, z in { -1.3, 1.3 } do
+			Build.brick(Vector3.new(0.9, 1, 0.9), col:Lerp(Color3.new(0, 0, 0), 0.2), CFrame.new(x, 0.5, z), m, { name = "Leg" })
+		end
+	end
+	return m
+end
+
+function ModelLibrary.makePet(petId: number, variant: any?): Model
+	if petBuilder then
+		return petBuilder(petId, variant)
+	end
+	return placeholderPet(petId, variant)
+end
+
+-- petIcon: a ViewportFrame with the pet model on a transparent background,
+-- slowly rotating while hovered. Used by the inventory bar, Holding panel and Index.
+function ModelLibrary.petIcon(petId: number, variant: any?, options: any?): ViewportFrame
+	options = options or {}
+	local vpf = Instance.new("ViewportFrame")
+	vpf.Name = "PetIcon"
+	vpf.BackgroundTransparency = 1
+	vpf.Size = options.size or UDim2.fromScale(1, 1)
+	vpf.Ambient = Color3.fromRGB(200, 200, 210)
+	vpf.LightColor = Color3.fromRGB(255, 255, 255)
+	vpf.LightDirection = Vector3.new(-1, -2, -1)
+	local world = Instance.new("WorldModel")
+	world.Parent = vpf
+	local pet = ModelLibrary.makePet(petId, variant)
+	pet:PivotTo(CFrame.new())
+	pet.Parent = world
+	if options.silhouette then
+		for _, d in pet:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.Color = Color3.new(0, 0, 0)
+				d.Material = Enum.Material.SmoothPlastic
+			elseif d:IsA("Texture") or d:IsA("Decal") then
+				d.Transparency = 1
+			end
+		end
+	end
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 30
+	local cf, size = pet:GetBoundingBox()
+	local radius = size.Magnitude / 2
+	local dist = radius / math.tan(math.rad(cam.FieldOfView / 2)) * 1.05
+	local center = cf.Position
+	local angle = math.rad(options.angle or 200)
+	local function place(a: number)
+		local eye = center + Vector3.new(math.sin(a) * dist, dist * 0.35, math.cos(a) * dist)
+		cam.CFrame = CFrame.lookAt(eye, center)
+	end
+	place(angle)
+	cam.Parent = vpf
+	vpf.CurrentCamera = cam
+	if RunService:IsClient() and options.spinOnHover ~= false then
+		local conn: RBXScriptConnection? = nil
+		vpf.MouseEnter:Connect(function()
+			if conn then
+				return
+			end
+			conn = RunService.RenderStepped:Connect(function(dt)
+				angle += dt * 1.2
+				place(angle)
+			end)
+		end)
+		vpf.MouseLeave:Connect(function()
+			if conn then
+				conn:Disconnect()
+				conn = nil
+			end
+		end)
+		vpf.Destroying:Connect(function()
+			if conn then
+				conn:Disconnect()
+			end
+		end)
+	end
+	return vpf
+end
+
+----------------------------------------------------------------------------------------
+-- ModelShowcase: places every model once on a grid with a floating name label.
+----------------------------------------------------------------------------------------
+ModelLibrary.ShowcaseOrder = {
+	-- golf set
+	{ "GolfTreasureChest", {} }, { "PracticeChest", {} }, { "GolfClub", {}, 5.4 }, { "GolfBall", {} }, { "Tee", {} },
+	{ "GolfPracticeStation", {} },
+	-- shops and pens
+	{ "SellStall", {} }, { "TreasureChestShop", {} },
+	{ "PetPen", { fence = "blue", owner = "BLUE PEN" } }, { "PetPen", { fence = "brown", owner = "BROWN PEN" }, nil, "PetPen (brown)" },
+	{ "PenSign", {} }, { "PlacementCircle", {} }, { "PetNameTag", {} },
+	-- landmarks
+	{ "EventFreezeCapsule", {} }, { "QuestNpcDesk", {} }, { "LeaderboardWall", {} }, { "AdventCalendarHouse", {} },
+	{ "DailyRewardStation", { ticked = 3 } }, { "FreePetGiftBox", {} }, { "PlotSign", {} }, { "BlueCrate", {} }, { "Bench", {} }, { "BrickStack", {} },
+	-- characters and nature
+	{ "NoobNpc", {} }, { "QuestNpc", { seated = false } },
+	{ "VoxelTree", {} }, { "VoxelTree", { variant = "bush" }, nil, "VoxelTree (bush)" }, { "VoxelTree", { variant = "snowy" }, nil, "VoxelTree (snowy)" },
+	{ "RockCluster", {} }, { "LampPost", {} },
+	{ "WorldEntranceBillboard", { name = "LAVA BIOME", icon = "🌋" } }, { "WorldEntranceBillboard", { small = true, name = "Savanna" }, nil, "WorldSign (small)" },
+	{ "LaneMarker", { kind = "centerLine" } }, { "LaneMarker", { kind = "sideStrip" }, nil, "LaneMarker (side strip)" },
+}
+
+-- Builds the showcase under `parent` (default workspace). Returns the folder.
+-- options.includeKits (default true) adds one row per world kit.
+function ModelLibrary.buildShowcase(parent: Instance?, options: any?): Folder
+	options = options or {}
+	local folder = Instance.new("Folder")
+	folder.Name = "ModelShowcase"
+	local spacing = options.spacing or 48
+	local perRow = options.perRow or 6
+	local origin = options.origin or CFrame.new(0, 0, 0)
+	local report = {}
+	local function place(index: number, row: number, name: string, opts: any, label: string)
+		local col = index % perRow
+		local cf = origin * CFrame.new(col * spacing, 0, row * spacing)
+		local ok, model = pcall(ModelLibrary.build, name, cf, opts)
+		if not ok then
+			warn("[ModelShowcase] " .. name .. " failed: " .. tostring(model))
+			return
+		end
+		model.Parent = folder
+		local anchor = Build.invisible("ShowcaseLabel", Vector3.new(1, 1, 1), CFrame.new(), model)
+		local bbcf, size = model:GetBoundingBox()
+		anchor.CFrame = CFrame.new(bbcf.X, bbcf.Y + size.Y / 2 + 3, bbcf.Z)
+		Build.billboard(anchor, { { text = label, color = Color3.new(1, 1, 1) } }, { name = "ShowcaseName", width = 16, height = 2.4 })
+		local parts = Build.partCount(model) - 2 -- Root and label anchor do not count
+		table.insert(report, string.format("%-28s %4d parts%s", label, parts, parts > 300 and "  <-- over 300" or ""))
+	end
+	local i = 0
+	for _, entry in ModelLibrary.ShowcaseOrder do
+		local row = math.floor(i / perRow)
+		place(i, row, entry[1], entry[2] or {}, entry[4] or entry[1])
+		i += 1
+	end
+	if options.includeKits ~= false then
+		local row = math.floor((i - 1) / perRow) + 2
+		for _, worldName in WorldKits.Order do
+			local k = 0
+			for _, prop in WorldKits.worldKit(worldName) do
+				place(k, row, prop.name, { seed = k + 1 }, worldName .. ": " .. prop.name)
+				k += 1
+				if k % perRow == 0 then
+					row += 1
+				end
+			end
+			row += 1
+			if k % perRow == 0 then
+				row -= 1
+			end
+		end
+	end
+	folder.Parent = parent or workspace
+	print("[ModelShowcase] part counts\n" .. table.concat(report, "\n"))
+	return folder
+end
+
+return ModelLibrary
+]]></ProtectedString></Properties><Item class="ModuleScript" referent="RBX00000001"><Properties><string name="Name">Build</string><ProtectedString name="Source"><![CDATA[-- Build: the low-level helpers every model uses (prompt 4, section 0).
+-- brick(), checker(), stairRim(), labels, prompts and decoration flags live here so that
+-- every model gets the same stud look, collision rules and interaction hooks.
+
+local CollectionService = game:GetService("CollectionService")
+
+local Palette = require(script.Parent.Parent.Palette)
+
+local Build = {}
+
+local FACES = { Enum.NormalId.Top, Enum.NormalId.Bottom, Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right }
+local SIDE_FACES = { Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right }
+
+-- Adds the tiled stud texture to the given faces of a part.
+-- studs = "top" (default), "all", "sides", "front" or a list of NormalIds.
+function Build.studs(part: BasePart, studs: any?)
+	local faces
+	if studs == nil or studs == "top" then
+		faces = { Enum.NormalId.Top }
+	elseif studs == "all" then
+		faces = FACES
+	elseif studs == "sides" then
+		faces = SIDE_FACES
+	elseif studs == "topsides" then
+		faces = { Enum.NormalId.Top, Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right }
+	elseif studs == "front" then
+		faces = { Enum.NormalId.Front }
+	elseif type(studs) == "table" then
+		faces = studs
+	else
+		return
+	end
+	for _, face in faces do
+		local t = Instance.new("Texture")
+		t.Name = "Studs"
+		t.Texture = Palette.StudTexture
+		t.Face = face
+		t.StudsPerTileU = Palette.StudsPerTile
+		t.StudsPerTileV = Palette.StudsPerTile
+		t.Transparency = Palette.StudTransparency
+		t.Parent = part
+	end
+end
+
+-- Plain anchored part. shape: "Block" (default), "Cylinder", "Ball", "Wedge", "CornerWedge".
+function Build.part(size: Vector3, color: Color3, cf: CFrame, parent: Instance?, opts: any?): BasePart
+	opts = opts or {}
+	local p: BasePart
+	if opts.shape == "Wedge" then
+		p = Instance.new("WedgePart")
+	elseif opts.shape == "CornerWedge" then
+		p = Instance.new("CornerWedgePart")
+	else
+		local block = Instance.new("Part")
+		if opts.shape == "Cylinder" then
+			block.Shape = Enum.PartType.Cylinder
+		elseif opts.shape == "Ball" then
+			block.Shape = Enum.PartType.Ball
+		end
+		p = block
+	end
+	p.Name = opts.name or "Part"
+	p.Anchored = true
+	p.Size = size
+	p.CFrame = cf
+	p.Color = color
+	p.Material = opts.material or Enum.Material.Plastic
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.CastShadow = opts.castShadow ~= false
+	if opts.transparency then
+		p.Transparency = opts.transparency
+	end
+	if opts.reflectance then
+		p.Reflectance = opts.reflectance
+	end
+	if opts.decor then
+		Build.decor(p)
+	end
+	if opts.studs then
+		Build.studs(p, opts.studs)
+	end
+	p.Parent = parent
+	return p
+end
+
+-- The standard studded brick (prompt 4: "brick(size, color, cframe, parent)").
+-- Top face is always studded; opts.studs can widen it ("all", "sides", ...).
+function Build.brick(size: Vector3, color: Color3, cf: CFrame, parent: Instance?, opts: any?): BasePart
+	opts = opts or {}
+	if opts.studs == nil then
+		opts.studs = "top"
+	end
+	return Build.part(size, color, cf, parent, opts)
+end
+
+-- Neon strip: glows, never collides, casts no shadow.
+function Build.neon(size: Vector3, color: Color3, cf: CFrame, parent: Instance?, opts: any?): BasePart
+	opts = opts or {}
+	opts.material = Enum.Material.Neon
+	opts.decor = true
+	opts.castShadow = false
+	local p = Build.part(size, color, cf, parent, opts)
+	p:SetAttribute("Neon", true)
+	return p
+end
+
+-- Upright cylinder (Roblox cylinders run along X, so rotate them to stand on Y).
+function Build.cylinder(diameter: number, height: number, color: Color3, cf: CFrame, parent: Instance?, opts: any?): BasePart
+	opts = opts or {}
+	opts.shape = "Cylinder"
+	return Build.part(Vector3.new(height, diameter, diameter), color, cf * CFrame.Angles(0, 0, math.rad(90)), parent, opts)
+end
+
+function Build.ball(diameter: number, color: Color3, cf: CFrame, parent: Instance?, opts: any?): BasePart
+	opts = opts or {}
+	opts.shape = "Ball"
+	return Build.part(Vector3.new(diameter, diameter, diameter), color, cf, parent, opts)
+end
+
+-- Ring of small segments (no torus part in Roblox). Lies flat on the XZ plane.
+function Build.ring(radius: number, thickness: number, height: number, color: Color3, cf: CFrame, parent: Instance?, opts: any?): Model
+	opts = opts or {}
+	local m = Instance.new("Model")
+	m.Name = opts.name or "Ring"
+	local segments = opts.segments or 16
+	local gap = opts.gap or 0
+	local arc = (2 * math.pi * radius) / segments
+	for i = 0, segments - 1 do
+		local a = (i + 0.5) / segments * math.pi * 2
+		local seg = cf * CFrame.Angles(0, a, 0) * CFrame.new(0, 0, -radius)
+		local overlap = (gap > 0) and thickness * 0.3 or thickness * 0.9
+		local size = Vector3.new(arc * (1 - gap) + overlap, height, thickness)
+		if opts.neon then
+			Build.neon(size, color, seg, m, { transparency = opts.transparency })
+		else
+			Build.part(size, color, seg, m, { decor = true, material = opts.material, transparency = opts.transparency })
+		end
+	end
+	m.Parent = parent
+	return m
+end
+
+-- Two-tone checker (prompt 4: "checker(size, colorA, colorB, tile = 8)").
+-- Uses one base part plus tiles of colorB; runs of the same tile in a row are merged
+-- so a W x D floor costs about (W/tile * D/tile) / 2 parts. With Palette.CheckerTexture
+-- set, it costs a single part.
+function Build.checker(size: Vector3, colorA: Color3, colorB: Color3, tile: number?, cf: CFrame, parent: Instance?, opts: any?): Model
+	opts = opts or {}
+	local t = tile or 8
+	local m = Instance.new("Model")
+	m.Name = opts.name or "Checker"
+	local base = Build.brick(size, colorA, cf, m, { name = "Base", studs = opts.studs or "top", material = opts.material })
+	if Palette.CheckerTexture ~= "" and not opts.forceTiles then
+		local tex = Instance.new("Texture")
+		tex.Name = "Checker"
+		tex.Texture = Palette.CheckerTexture
+		tex.Face = Enum.NormalId.Top
+		tex.Color3 = colorB
+		tex.StudsPerTileU = t * 2
+		tex.StudsPerTileV = t * 2
+		tex.Parent = base
+	else
+		local nx = math.max(1, math.floor(size.X / t + 0.5))
+		local nz = math.max(1, math.floor(size.Z / t + 0.5))
+		local tx, tz = size.X / nx, size.Z / nz
+		local lift = opts.lift or 0.02
+		for iz = 0, nz - 1 do
+			for ix = 0, nx - 1 do
+				if (ix + iz) % 2 == 1 then
+					local x = -size.X / 2 + (ix + 0.5) * tx
+					local z = -size.Z / 2 + (iz + 0.5) * tz
+					Build.part(
+						Vector3.new(tx, 0.05, tz),
+						colorB,
+						cf * CFrame.new(x, size.Y / 2 + lift, z),
+						m,
+						{ name = "Tile", decor = true, studs = opts.studs or "top", castShadow = false, material = opts.material }
+					)
+				end
+			end
+		end
+	end
+	m.PrimaryPart = base
+	m.Parent = parent
+	return m
+end
+
+-- Vertical checker on a wall face (front = -Z of cf). Used for dirt cliffs.
+function Build.checkerWall(width: number, height: number, depth: number, colorA: Color3, colorB: Color3, tile: number?, cf: CFrame, parent: Instance?): Model
+	local t = tile or 4
+	local m = Instance.new("Model")
+	m.Name = "CheckerWall"
+	Build.brick(Vector3.new(width, height, depth), colorA, cf, m, { name = "Base", studs = "all" })
+	local nx = math.max(1, math.floor(width / t + 0.5))
+	local ny = math.max(1, math.floor(height / t + 0.5))
+	local tx, ty = width / nx, height / ny
+	for iy = 0, ny - 1 do
+		for ix = 0, nx - 1 do
+			if (ix + iy) % 2 == 1 then
+				local x = -width / 2 + (ix + 0.5) * tx
+				local y = -height / 2 + (iy + 0.5) * ty
+				for _, side in { -1, 1 } do
+					Build.part(Vector3.new(tx, ty, 0.05), colorB, cf * CFrame.new(x, y, side * (depth / 2 + 0.02)), m, {
+						name = "Tile",
+						decor = true,
+						castShadow = false,
+						studs = { side < 0 and Enum.NormalId.Front or Enum.NormalId.Back },
+					})
+				end
+			end
+		end
+	end
+	m.Parent = parent
+	return m
+end
+
+-- Jagged stair-step rim (prompt 4: "stairRim(length, height, step = 4)").
+-- A row of step x step columns along local X whose heights zig-zag in whole steps,
+-- so the edge reads as a pixel staircase, never a straight line.
+function Build.stairRim(length: number, height: number, step: number?, cf: CFrame, parent: Instance?, opts: any?): Model
+	opts = opts or {}
+	local s = step or 4
+	local m = Instance.new("Model")
+	m.Name = opts.name or "StairRim"
+	local rng = Random.new(opts.seed or 7)
+	local n = math.max(1, math.floor(length / s + 0.5))
+	local w = length / n
+	local colorA = opts.colorA or Palette.GrassLight
+	local colorB = opts.colorB or Palette.GrassDark
+	local maxDrop = opts.maxDrop or 2
+	local drop = 0
+	for i = 0, n - 1 do
+		-- random walk of the drop, so the rim climbs and falls like a staircase
+		local r = rng:NextInteger(-1, 1)
+		drop = math.clamp(drop + r, 0, maxDrop)
+		local h = math.max(s, height - drop * s)
+		local x = -length / 2 + (i + 0.5) * w
+		Build.brick(Vector3.new(w, h, s), (i % 2 == 0) and colorA or colorB, cf * CFrame.new(x, h / 2, 0), m, { name = "Step", studs = "topsides" })
+	end
+	m.Parent = parent
+	return m
+end
+
+-- Decoration: no collision, no queries, no touches (prompt 4, section 0).
+function Build.decor(part: BasePart)
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+end
+
+-- Makes every part of a model decoration.
+function Build.decorAll(model: Instance)
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			Build.decor(d)
+		end
+	end
+end
+
+-- Invisible helper part (hitboxes, regions, prompt parts).
+function Build.invisible(name: string, size: Vector3, cf: CFrame, parent: Instance?): BasePart
+	local p = Build.part(size, Color3.new(1, 1, 1), cf, parent, { name = name, transparency = 1, castShadow = false })
+	p.CanCollide = false
+	return p
+end
+
+-- Floating label (prompt 4: BillboardGui, dark UIStroke outline, bold rounded font,
+-- max distance 120). lines = { {text, color, size(scale 0-1)}, ... } top to bottom.
+function Build.billboard(adornee: BasePart, lines: { any }, opts: any?): BillboardGui
+	opts = opts or {}
+	local gui = Instance.new("BillboardGui")
+	gui.Name = opts.name or "Label"
+	gui.Size = UDim2.fromScale(opts.width or 14, opts.height or 4)
+	gui.StudsOffsetWorldSpace = opts.offset or Vector3.new(0, 0, 0)
+	gui.MaxDistance = opts.maxDistance or 120
+	gui.LightInfluence = 0
+	gui.AlwaysOnTop = opts.alwaysOnTop == true
+	gui.ResetOnSpawn = false
+	gui.Adornee = adornee
+	local container: Instance = gui
+	if opts.background then
+		local frame = Instance.new("Frame")
+		frame.Name = "Background"
+		frame.Size = UDim2.fromScale(1, 1)
+		frame.BackgroundColor3 = opts.background
+		frame.BackgroundTransparency = opts.backgroundTransparency or 0.1
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0.2, 0)
+		corner.Parent = frame
+		if opts.border then
+			local border = Instance.new("UIStroke")
+			border.Color = opts.border
+			border.Thickness = 3
+			border.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+			border.Parent = frame
+		end
+		frame.Parent = gui
+		container = frame
+	end
+	local list = Instance.new("UIListLayout")
+	list.FillDirection = Enum.FillDirection.Vertical
+	list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	list.VerticalAlignment = Enum.VerticalAlignment.Center
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Parent = container
+	for i, line in lines do
+		local label = Instance.new("TextLabel")
+		label.Name = line.name or ("Line" .. i)
+		label.LayoutOrder = i
+		label.BackgroundTransparency = 1
+		label.Size = UDim2.fromScale(1, line.size or (1 / #lines))
+		label.Text = line.text
+		label.TextColor3 = line.color or Color3.new(1, 1, 1)
+		label.TextScaled = true
+		label.Font = line.font or Enum.Font.FredokaOne
+		label.Parent = container
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = line.stroke or Color3.fromRGB(20, 20, 30)
+		stroke.Thickness = line.strokeThickness or 3
+		stroke.LineJoinMode = Enum.LineJoinMode.Round
+		stroke.Parent = label
+	end
+	gui.Parent = adornee
+	return gui
+end
+
+-- Text painted on one face of a part (signs, boards, emblems).
+function Build.surfaceText(part: BasePart, face: Enum.NormalId, text: string, color: Color3, opts: any?): (SurfaceGui, TextLabel)
+	opts = opts or {}
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = opts.name or "SurfaceText"
+	gui.Face = face
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = opts.pixelsPerStud or 40
+	gui.LightInfluence = opts.lightInfluence or 0
+	local label = Instance.new("TextLabel")
+	label.Name = "Text"
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.Text = text
+	label.TextColor3 = color
+	label.TextScaled = true
+	label.Font = opts.font or Enum.Font.FredokaOne
+	label.Parent = gui
+	if opts.stroke ~= false then
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = opts.strokeColor or Color3.fromRGB(20, 20, 30)
+		stroke.Thickness = opts.strokeThickness or 3
+		stroke.Parent = label
+	end
+	gui.Parent = part
+	return gui, label
+end
+
+-- Interaction hook (prompt 4: ProximityPrompt on PromptPart, tag Interactable, attribute Action).
+function Build.prompt(promptPart: BasePart, action: string, actionText: string, model: Model?)
+	promptPart.Name = "PromptPart"
+	local pp = Instance.new("ProximityPrompt")
+	pp.ActionText = actionText
+	pp.ObjectText = ""
+	pp.HoldDuration = 0
+	pp.MaxActivationDistance = 12
+	pp.RequiresLineOfSight = false
+	pp.Parent = promptPart
+	local target = model or promptPart
+	CollectionService:AddTag(target, "Interactable")
+	target:SetAttribute("Action", action)
+	return pp
+end
+
+-- Particles with the built-in sparkle texture (no external assets).
+function Build.particles(parent: Instance, opts: any?): ParticleEmitter
+	opts = opts or {}
+	local e = Instance.new("ParticleEmitter")
+	e.Name = opts.name or "Particles"
+	e.Texture = opts.texture or "rbxasset://textures/particles/sparkles_main.dds"
+	e.Color = ColorSequence.new(opts.color or Color3.new(1, 1, 1))
+	e.LightEmission = opts.lightEmission or 1
+	e.Rate = opts.rate or 8
+	e.Lifetime = NumberRange.new(opts.lifeMin or 0.8, opts.lifeMax or 1.6)
+	e.Speed = NumberRange.new(opts.speedMin or 0.5, opts.speedMax or 2)
+	e.SpreadAngle = Vector2.new(opts.spread or 180, opts.spread or 180)
+	e.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, opts.size or 0.4),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	e.Transparency = NumberSequence.new(opts.transparency or 0.1)
+	e.Acceleration = opts.acceleration or Vector3.new(0, 0, 0)
+	e.RotSpeed = NumberRange.new(-90, 90)
+	e.Enabled = opts.enabled ~= false
+	e.Parent = parent
+	return e
+end
+
+function Build.light(parent: Instance, color: Color3, range: number?, brightness: number?): PointLight
+	local l = Instance.new("PointLight")
+	l.Color = color
+	l.Range = range or 8
+	l.Brightness = brightness or 1
+	l.Shadows = false
+	l.Parent = parent
+	return l
+end
+
+-- A new model with an anchored, invisible Root at the model origin (prompt 4: PrimaryPart = Root).
+function Build.model(name: string, rootSize: Vector3?): (Model, BasePart)
+	local m = Instance.new("Model")
+	m.Name = name
+	local root = Build.invisible("Root", rootSize or Vector3.new(1, 1, 1), CFrame.new(), m)
+	root.CanQuery = false
+	root.CanTouch = false
+	m.PrimaryPart = root
+	return m, root
+end
+
+-- Counts parts of a model (prompt 4: at most 300 parts per model).
+function Build.partCount(model: Instance): number
+	local n = 0
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			n += 1
+		end
+	end
+	return n
+end
+
+-- Deterministic small helpers for props
+function Build.rng(seed: number?)
+	return Random.new(seed or 1)
+end
+
+function Build.lerpColor(a: Color3, b: Color3, t: number): Color3
+	return a:Lerp(b, t)
+end
+
+return Build
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX00000002"><Properties><string name="Name">Characters</string><ProtectedString name="Source"><![CDATA[-- Characters (prompt 4, section 5): blocky NPCs, no new avatar system.
+-- NoobNpc stands on the SELL counter; QuestNpc sits behind the quest desk.
+-- Idle motions (head tilt, wave) are flagged with attributes and played by the client
+-- ambient animator, so the server never runs per-frame loops for decoration.
+
+local Build = require(script.Parent.Build)
+local Palette = require(script.Parent.Parent.Palette)
+
+local Characters = {}
+
+local FACE = "rbxasset://textures/face.png"
+
+local function face(head: BasePart)
+	local d = Instance.new("Decal")
+	d.Name = "face"
+	d.Texture = FACE
+	d.Face = Enum.NormalId.Front
+	d.Parent = head
+end
+
+-- Classic R6 proportions: legs 1x2x1, torso 2x2x1, arms 1x2x1, head 2x1x1 (scale s).
+local function blockBody(name: string, colors: any, s: number)
+	local m, root = Build.model(name, Vector3.new(2, 2, 1) * s)
+	root.CFrame = CFrame.new(0, 3 * s, 0)
+	local function at(x, y, z)
+		return CFrame.new(x * s, y * s, z * s)
+	end
+	Build.part(Vector3.new(1, 2, 1) * s, colors.legs, at(-0.5, 1, 0), m, { name = "Left Leg" })
+	Build.part(Vector3.new(1, 2, 1) * s, colors.legs, at(0.5, 1, 0), m, { name = "Right Leg" })
+	Build.part(Vector3.new(2, 2, 1) * s, colors.torso, at(0, 3, 0), m, { name = "Torso" })
+	Build.part(Vector3.new(1, 2, 1) * s, colors.arms, at(-1.5, 3, 0), m, { name = "Left Arm" })
+	Build.part(Vector3.new(1, 2, 1) * s, colors.arms, at(1.5, 3, 0), m, { name = "Right Arm" })
+	local head = Build.part(Vector3.new(2, 1, 1) * s, colors.head, at(0, 4.5, 0), m, { name = "Head" })
+	-- rounded look like the classic head
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Head
+	mesh.Scale = Vector3.new(1.25, 1.25, 1.25)
+	mesh.Parent = head
+	face(head)
+	return m, root, head
+end
+
+function Characters.NoobNpc(cf: CFrame, options: any?)
+	options = options or {}
+	local s = options.scale or 1
+	local m, _, head = blockBody("NoobNpc", {
+		legs = Palette.NoobGreen,
+		torso = Palette.NoobBlue,
+		arms = Palette.NoobYellow,
+		head = Palette.NoobYellow,
+	}, s)
+	head:SetAttribute("IdleHeadTilt", true)
+	m:SetAttribute("Ambient", "HeadTilt")
+	m:PivotTo(cf * CFrame.new(0, 3 * s, 0))
+	return m
+end
+
+-- QuestNpc: blue-and-white winter outfit, goggles on the forehead, brown hair, a scarf.
+-- options.seated (default true) bends the legs forward to sit behind the desk.
+function Characters.QuestNpc(cf: CFrame, options: any?)
+	options = options or {}
+	local s = options.scale or 1
+	local seated = options.seated ~= false
+	local m, root, head = blockBody("QuestNpc", {
+		legs = Palette.Navy,
+		torso = Color3.fromHex("#3C8DE0"),
+		arms = Color3.fromHex("#3C8DE0"),
+		head = Color3.fromHex("#F2C9A0"),
+	}, s)
+	local function at(x, y, z)
+		return CFrame.new(x * s, y * s, z * s)
+	end
+	-- white jacket stripe and fur collar
+	Build.part(Vector3.new(2.05, 0.35, 1.05) * s, Palette.White, at(0, 2.3, 0), m, { name = "JacketHem", decor = true })
+	Build.part(Vector3.new(2.1, 0.4, 1.1) * s, Palette.White, at(0, 3.95, 0), m, { name = "Collar", decor = true })
+	-- scarf (red), with a tail hanging at the front
+	Build.part(Vector3.new(1.6, 0.35, 1.15) * s, Palette.StallRed, at(0, 4.1, 0), m, { name = "Scarf", decor = true })
+	Build.part(Vector3.new(0.45, 1.0, 0.15) * s, Palette.StallRed, at(0.45, 3.5, -0.6), m, { name = "ScarfTail", decor = true })
+	-- brown hair block and goggles on the forehead
+	Build.brick(Vector3.new(2.1, 0.5, 1.15) * s, Color3.fromHex("#6B4226"), at(0, 5.05, 0.02), m, { name = "Hair", decor = true })
+	Build.part(Vector3.new(2.15, 0.22, 1.2) * s, Palette.Black, at(0, 4.9, 0), m, { name = "GoggleStrap", decor = true })
+	for _, x in { -0.42, 0.42 } do
+		Build.part(Vector3.new(0.6, 0.4, 0.15) * s, Palette.IceCyan, at(x, 4.92, -0.6), m, { name = "GoggleLens", decor = true, material = Enum.Material.Glass, transparency = 0.2 })
+	end
+	-- white mittens
+	for _, x in { -1.5, 1.5 } do
+		Build.part(Vector3.new(1.05, 0.5, 1.05) * s, Palette.White, at(x, 2.1, 0), m, { name = "Mitten", decor = true })
+	end
+	if seated then
+		for _, name in { "Left Leg", "Right Leg" } do
+			-- lihfolk-ignore: findfirstchild-chain (checked with `if leg` right below)
+			local leg = m:FindFirstChild(name) :: BasePart?
+			if leg then
+				-- hip pivot at y = 2: rotate the leg 90 degrees forward
+				local hip = CFrame.new(leg.Position.X, 2 * s, 0)
+				leg.CFrame = hip * CFrame.Angles(math.rad(90), 0, 0) * CFrame.new(0, -1 * s, 0)
+			end
+		end
+	end
+	m:SetAttribute("Ambient", "Wave")
+	head:SetAttribute("IdleHeadTilt", true)
+	m:PivotTo(cf * CFrame.new(0, 3 * s, 0))
+	local _ = root
+	return m
+end
+
+return Characters
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX00000003"><Properties><string name="Name">Golf</string><ProtectedString name="Source"><![CDATA[-- Golf set (prompt 4, section 1): GolfTreasureChest + PracticeChest, GolfClub, GolfBall, Tee.
+-- The practice station itself lives in PracticeStation.luau.
+
+local RunService = game:GetService("RunService")
+
+local Build = require(script.Parent.Build)
+local Palette = require(script.Parent.Parent.Palette)
+
+local Golf = {}
+
+----------------------------------------------------------------------------------------
+-- Chest skins (looks only; the shop names stay neutral)
+----------------------------------------------------------------------------------------
+local function c(h: string): Color3
+	return Color3.fromHex(h)
+end
+
+Golf.ChestSkins = {
+	{ name = "Wooden", wood = c("#8B5A3C"), woodDark = c("#5E3A24"), trim = c("#F2C14E"), trimMaterial = Enum.Material.Plastic, glow = c("#FFD27A"), wingScale = 1.0, sparkles = false },
+	{ name = "Iron", wood = c("#6E7681"), woodDark = c("#3F454E"), trim = c("#C9CED6"), trimMaterial = Enum.Material.Metal, glow = c("#DDE6F2"), wingScale = 1.0, sparkles = false },
+	{ name = "Bronze", wood = c("#7A4A2A"), woodDark = c("#4E2E19"), trim = c("#CD7F32"), trimMaterial = Enum.Material.Metal, glow = c("#FFB37A"), wingScale = 1.05, sparkles = false },
+	{ name = "Silver", wood = c("#9AA3AD"), woodDark = c("#5F6770"), trim = c("#EEF2F6"), trimMaterial = Enum.Material.Metal, glow = c("#FFFFFF"), wingScale = 1.1, sparkles = false },
+	{ name = "Golden", wood = c("#B9822F"), woodDark = c("#7A5318"), trim = c("#FFD54A"), trimMaterial = Enum.Material.Metal, glow = c("#FFE07A"), wingScale = 1.15, sparkles = true },
+	{ name = "Emerald", wood = c("#2E7D4F"), woodDark = c("#1B4D30"), trim = c("#7CF2A8"), trimMaterial = Enum.Material.Plastic, glow = c("#5CFF9D"), wingScale = 1.2, sparkles = true },
+	{ name = "Ruby", wood = c("#A3263A"), woodDark = c("#661624"), trim = c("#FF8FA3"), trimMaterial = Enum.Material.Plastic, glow = c("#FF4D6D"), wingScale = 1.25, sparkles = true },
+	{ name = "Sapphire", wood = c("#1F4FA3"), woodDark = c("#122F66"), trim = c("#8FC8FF"), trimMaterial = Enum.Material.Plastic, glow = c("#4DA3FF"), wingScale = 1.3, sparkles = true },
+	{ name = "Crystal", wood = c("#BDEFFF"), woodDark = c("#7FC7E0"), trim = c("#FFFFFF"), trimMaterial = Enum.Material.Glass, glow = c("#CFF6FF"), wingScale = 1.4, sparkles = true },
+	{ name = "Cosmic", wood = c("#3B1F6E"), woodDark = c("#1E0F3D"), trim = c("#C77DFF"), trimMaterial = Enum.Material.Neon, glow = c("#B15CFF"), wingScale = 1.5, sparkles = true },
+}
+
+function Golf.chestSkin(tier: number?)
+	local t = math.clamp(math.floor(tier or 1), 1, #Golf.ChestSkins)
+	return Golf.ChestSkins[t]
+end
+
+----------------------------------------------------------------------------------------
+-- GolfTreasureChest
+----------------------------------------------------------------------------------------
+-- Chest frame (scale 1): body 4 x 3 x 3 from y = 0 to 3, lid 4 x 1.6 x 3 from y = 3 to 4.6.
+-- Front (lock side) faces -Z. Every part carries attribute Section = Body / Lid / Wing
+-- so setHeight() and openChest() can move them.
+local BODY_H = 3
+local LID_H = 1.6
+
+local function section(p: Instance, name: string)
+	p:SetAttribute("Section", name)
+	return p
+end
+
+local function buildChest(name: string, options: any)
+	options = options or {}
+	local s = options.scale or 1
+	local skin = Golf.chestSkin(options.tier or 1)
+	local lite = options.lite == true
+	local m, root = Build.model(name, Vector3.new(4, 4.6, 3) * s)
+	root.CFrame = CFrame.new(0, 2.3 * s, 0)
+	local function v(x, y, z)
+		return Vector3.new(x * s, y * s, z * s)
+	end
+	local function at(x, y, z)
+		return CFrame.new(x * s, y * s, z * s)
+	end
+	local trimOpts = { material = skin.trimMaterial }
+
+	if lite then
+		-- decorative low-part chest (stacks, shop displays): 9 parts
+		local body = Build.brick(v(4, 3, 3), skin.wood, at(0, 1.5, 0), m, { name = "Plank", studs = false })
+		section(body, "Body")
+		section(Build.brick(v(4, 0.9, 3), skin.wood:Lerp(skin.woodDark, 0.12), at(0, 3.45, 0), m, { name = "LidBase", studs = "top" }), "Lid")
+		section(Build.brick(v(4, 0.7, 1.6), skin.wood, at(0, 4.25, 0), m, { name = "LidTop", studs = "top" }), "Lid")
+		for _, x in { -1.05, 1.05 } do
+			section(Build.part(v(0.45, 4.62, 3.1), skin.trim, at(x, 2.31, 0), m, { name = "Band", material = skin.trimMaterial }), "Body")
+		end
+		section(Build.part(v(1.1, 1.3, 0.22), skin.trim, at(0, 2.8, -1.6), m, { name = "Lock", material = skin.trimMaterial }), "Lock")
+		for _, side in { -1, 1 } do
+			local cf = at(side * 2.05, 2.8, 0.4) * CFrame.Angles(0, 0, math.rad(24) * side) * CFrame.new(side * 1.8 * s / 2, 0, 0)
+			section(Build.part(Vector3.new(1.8 * s, 0.7 * s, 0.28 * s), Palette.White, cf, m, { name = "Wing", decor = true }), "Wing")
+		end
+		m:SetAttribute("Tier", options.tier or 1)
+		m:SetAttribute("Scale", s)
+		m:SetAttribute("BodyHeight", BODY_H * s)
+		m:SetAttribute("LidHeight", LID_H * s)
+		return m, root
+	end
+
+	-- body: dark core with three planks, the gaps between planks read as plank lines
+	local core = Build.part(v(3.8, 2.9, 2.8), skin.woodDark, at(0, 1.5, 0), m, { name = "Core" })
+	section(core, "Body")
+	do
+		for i = 0, 2 do
+			local tone = (i % 2 == 0) and skin.wood or skin.wood:Lerp(skin.woodDark, 0.18)
+			section(Build.brick(v(4, 0.92, 3), tone, at(0, 0.46 + i, 0), m, { name = "Plank", studs = false }), "Body")
+		end
+	end
+
+	-- lid: three stepped layers so the top reads as curved
+	section(Build.part(v(4.04, 0.12, 3.04), skin.woodDark, at(0, 3.0, 0), m, { name = "Seam" }), "Lid")
+	section(Build.brick(v(4, 0.6, 3), skin.wood, at(0, 3.3, 0), m, { name = "LidBase", studs = "topsides" }), "Lid")
+	section(Build.brick(v(4, 0.5, 2.4), skin.wood:Lerp(skin.woodDark, 0.1), at(0, 3.85, 0), m, { name = "LidMid", studs = "topsides" }), "Lid")
+	section(Build.brick(v(4, 0.5, 1.4), skin.wood, at(0, 4.35, 0), m, { name = "LidTop", studs = "topsides" }), "Lid")
+
+	-- gold corner posts on the body and the lid base
+	for _, x in { -1.9, 1.9 } do
+		for _, z in { -1.4, 1.4 } do
+			section(Build.part(v(0.4, 3.02, 0.4), skin.trim, at(x, 1.5, z), m, { name = "Trim", material = trimOpts.material }), "Body")
+			if not lite then
+				section(Build.part(v(0.4, 0.62, 0.4), skin.trim, at(x, 3.3, z), m, { name = "Trim", material = trimOpts.material }), "Lid")
+			end
+		end
+	end
+	-- two vertical gold bands wrapping body and lid (the reference photos show two bands)
+	for _, x in { -1.05, 1.05 } do
+		section(Build.part(v(0.45, 3.02, 3.1), skin.trim, at(x, 1.5, 0), m, { name = "Band", material = trimOpts.material }), "Body")
+		section(Build.part(v(0.45, 0.64, 3.1), skin.trim, at(x, 3.3, 0), m, { name = "Band", material = trimOpts.material }), "Lid")
+		if not lite then
+			section(Build.part(v(0.45, 0.54, 2.5), skin.trim, at(x, 3.85, 0), m, { name = "Band", material = trimOpts.material }), "Lid")
+			section(Build.part(v(0.45, 0.54, 1.5), skin.trim, at(x, 4.35, 0), m, { name = "Band", material = trimOpts.material }), "Lid")
+		end
+	end
+	-- gold rim along the lid seam (front and back)
+	if not lite then
+		for _, z in { -1.52, 1.52 } do
+			section(Build.part(v(4.1, 0.28, 0.12), skin.trim, at(0, 2.95, z), m, { name = "Rim", material = trimOpts.material }), "Body")
+		end
+	end
+
+	-- lock plate with keyhole and a white "?"
+	local lock = section(Build.part(v(1.1, 1.3, 0.22), skin.trim, at(0, 2.8, -1.6), m, { name = "Lock", material = trimOpts.material }), "Lock")
+	if not lite then
+		section(Build.part(v(0.2, 0.36, 0.06), Palette.Black, at(0, 2.45, -1.73), m, { name = "Keyhole", decor = true }), "Lock")
+		section(Build.ball(0.3, Palette.Black, at(0, 2.66, -1.72), m, { name = "Keyhole", decor = true }), "Lock")
+		local _, label = Build.surfaceText(lock, Enum.NormalId.Front, "?", Palette.White, { name = "Mark", strokeThickness = 2 })
+		label.Size = UDim2.fromScale(1, 0.55)
+		label.Position = UDim2.fromScale(0, 0)
+	end
+
+	-- small white wings on both sides (bigger on higher tiers)
+	local ws = skin.wingScale * (options.wingScale or 1)
+	for _, side in { -1, 1 } do
+		local feathers = lite and { { 1.8, 0.2 } } or { { 2.2, 0.45 }, { 1.8, 0.0 }, { 1.3, -0.45 } }
+		for i, f in feathers do
+			local len, dy = f[1] * ws, f[2] * ws
+			local tilt = math.rad(18 + i * 6) * side
+			local cf = at(side * 2.05, 2.6 + dy, 0.4) * CFrame.Angles(0, 0, tilt) * CFrame.new(side * len * s / 2, 0, 0)
+			local p = Build.part(Vector3.new(len * s, 0.42 * s * ws, 0.28 * s), Palette.White, cf, m, { name = "Wing", decor = true })
+			section(p, "Wing")
+		end
+	end
+
+	-- soft glow
+	local light = Build.light(core, skin.glow, 8 * s, 0.8)
+	light.Name = "Glow"
+	if skin.sparkles and not lite then
+		Build.particles(core, { name = "Sparkles", color = skin.glow, rate = 4, size = 0.3 * s })
+	end
+
+	m:SetAttribute("Tier", options.tier or 1)
+	m:SetAttribute("Scale", s)
+	m:SetAttribute("BodyHeight", BODY_H * s)
+	m:SetAttribute("LidHeight", LID_H * s)
+	return m, root
+end
+
+function Golf.GolfTreasureChest(cf: CFrame, options: any?)
+	local m = buildChest("GolfTreasureChest", options)
+	m:PivotTo(cf * CFrame.new(0, 2.3 * ((options or {}).scale or 1), 0))
+	return m
+end
+
+-- PracticeChest: the same chest at 0.45 scale (about 1.4 studs high without the lid steps).
+function Golf.PracticeChest(cf: CFrame, options: any?)
+	options = table.clone(options or {})
+	options.scale = 0.45 * (options.scale or 1)
+	local m = buildChest("PracticeChest", options)
+	m:PivotTo(cf * CFrame.new(0, 2.3 * options.scale, 0))
+	return m
+end
+
+-- Recolors an existing chest to another skin (used by the shop display and the Swing cutscene).
+function Golf.applyChestSkin(chest: Model, tier: number)
+	local old = Golf.chestSkin(chest:GetAttribute("Tier") or 1)
+	local new = Golf.chestSkin(tier)
+	for _, p in chest:GetDescendants() do
+		if p:IsA("BasePart") and p.Name ~= "Root" then
+			if p.Name == "Trim" or p.Name == "Band" or p.Name == "Rim" or p.Name == "Lock" then
+				p.Color = new.trim
+				p.Material = new.trimMaterial
+			elseif p.Color == old.woodDark then
+				p.Color = new.woodDark
+			elseif p.Name == "Plank" or p.Name:sub(1, 3) == "Lid" then
+				p.Color = new.wood
+			end
+		elseif p:IsA("PointLight") then
+			p.Color = new.glow
+		end
+	end
+	chest:SetAttribute("Tier", tier)
+end
+
+-- setSilhouette: every part pure black, textures and labels hidden, white Highlight outline.
+function Golf.setSilhouette(chest: Model, on: boolean)
+	for _, d in chest:GetDescendants() do
+		if d:IsA("BasePart") and d.Name ~= "Root" then
+			if on then
+				if d:GetAttribute("OrigColor") == nil then
+					d:SetAttribute("OrigColor", d.Color)
+					d:SetAttribute("OrigMaterial", d.Material.Name)
+					d:SetAttribute("OrigReflectance", d.Reflectance)
+				end
+				d.Color = Color3.new(0, 0, 0)
+				d.Material = Enum.Material.SmoothPlastic
+				d.Reflectance = 0
+			elseif d:GetAttribute("OrigColor") ~= nil then
+				d.Color = d:GetAttribute("OrigColor")
+				d.Material = (Enum.Material :: any)[d:GetAttribute("OrigMaterial")]
+				d.Reflectance = d:GetAttribute("OrigReflectance") or 0
+			end
+		elseif d:IsA("Texture") then
+			if on then
+				if d:GetAttribute("OrigTransparency") == nil then
+					d:SetAttribute("OrigTransparency", d.Transparency)
+				end
+				d.Transparency = 1
+			elseif d:GetAttribute("OrigTransparency") ~= nil then
+				d.Transparency = d:GetAttribute("OrigTransparency")
+			end
+		elseif d:IsA("SurfaceGui") or d:IsA("Light") or d:IsA("ParticleEmitter") then
+			d.Enabled = not on
+		end
+	end
+	local h = chest:FindFirstChild("Silhouette")
+	if on and not h then
+		local hl = Instance.new("Highlight")
+		hl.Name = "Silhouette"
+		hl.FillColor = Color3.new(0, 0, 0)
+		hl.FillTransparency = 0
+		hl.OutlineColor = Color3.new(1, 1, 1)
+		hl.OutlineTransparency = 0
+		hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+		hl.Adornee = chest
+		hl.Parent = chest
+	elseif not on and h then
+		h:Destroy()
+	end
+end
+
+-- Remembers each part's size and offset from Root the first time the chest is reshaped.
+local function rememberBase(chest: Model)
+	local root = chest.PrimaryPart :: BasePart
+	for _, p in chest:GetDescendants() do
+		if p:IsA("BasePart") and p ~= root and p:GetAttribute("BaseSize") == nil then
+			p:SetAttribute("BaseSize", p.Size)
+			p:SetAttribute("BaseOffset", root.CFrame:ToObjectSpace(p.CFrame))
+		end
+	end
+	if chest:GetAttribute("BaseRoot") == nil then
+		chest:SetAttribute("BaseRoot", root.CFrame)
+	end
+end
+
+-- setHeight: stretches the chest upward into a tall tower (body stretches, lid rides on top).
+-- studs = total height; widthScale (default 1, the growth phase uses about 1.4) widens it.
+function Golf.setHeight(chest: Model, studs: number, widthScale: number?)
+	rememberBase(chest)
+	local root = chest.PrimaryPart :: BasePart
+	local w = widthScale or 1
+	local s = chest:GetAttribute("Scale") or 1
+	local bodyH = BODY_H * s
+	local lidH = LID_H * s * w
+	local newBody = math.max(bodyH * 0.25, studs - lidH)
+	local sy = newBody / bodyH
+	-- root sits at the old centre (2.3 * s above the floor); keep the floor fixed
+	local floorY = -2.3 * s
+	for _, p in chest:GetDescendants() do
+		if p:IsA("BasePart") and p ~= root then
+			local base: CFrame = p:GetAttribute("BaseOffset")
+			local size: Vector3 = p:GetAttribute("BaseSize")
+			local sec = p:GetAttribute("Section") or "Body"
+			local pos = base.Position
+			local y = pos.Y - floorY -- height above the floor
+			local newPos, newSize
+			if sec == "Body" then
+				newPos = Vector3.new(pos.X * w, floorY + y * sy, pos.Z * w)
+				newSize = Vector3.new(size.X * w, size.Y * sy, size.Z * w)
+			else
+				-- lid, lock and wings ride on the top of the stretched body
+				local above = y - bodyH
+				local yy = floorY + newBody + above * w
+				if sec == "Lock" then
+					yy = floorY + newBody + (y - bodyH) * w
+				end
+				newPos = Vector3.new(pos.X * w, yy, pos.Z * w)
+				newSize = size * w
+			end
+			p.Size = newSize
+			p.CFrame = root.CFrame * CFrame.new(newPos) * base.Rotation
+		end
+	end
+	chest:SetAttribute("CurrentHeight", studs)
+	chest:SetAttribute("CurrentWidth", w)
+end
+
+-- openChest: the lid hinges open (mode "hinge", default) or blasts off (mode "blast"),
+-- and a column of white light shoots up. Returns the light column part.
+function Golf.openChest(chest: Model, options: any?)
+	options = options or {}
+	local root = chest.PrimaryPart :: BasePart
+	local s = chest:GetAttribute("Scale") or 1
+	local w = chest:GetAttribute("CurrentWidth") or 1
+	local h = chest:GetAttribute("CurrentHeight") or (BODY_H + LID_H) * s
+	local bodyTop = -2.3 * s + (h - LID_H * s * w)
+	local hinge = root.CFrame * CFrame.new(0, bodyTop, 1.5 * s * w)
+	local lidParts = {}
+	for _, p in chest:GetDescendants() do
+		if p:IsA("BasePart") and (p:GetAttribute("Section") == "Lid") then
+			table.insert(lidParts, { part = p, rel = hinge:ToObjectSpace(p.CFrame) })
+		end
+	end
+	local duration = options.duration or 0.35
+	local mode = options.mode or "hinge"
+	local function apply(alpha: number)
+		for _, e in lidParts do
+			if mode == "blast" then
+				local lift = CFrame.new(0, alpha * 30 * s, -alpha * 8 * s) * CFrame.Angles(alpha * math.rad(220), alpha * math.rad(40), 0)
+				e.part.CFrame = hinge * lift * e.rel
+				e.part.Transparency = math.clamp(alpha * 1.2 - 0.2, 0, 1)
+			else
+				e.part.CFrame = hinge * CFrame.Angles(math.rad(110) * alpha, 0, 0) * e.rel
+			end
+		end
+	end
+	-- light column
+	local column = Build.cylinder(1.6 * s * w, 60, Palette.White, root.CFrame * CFrame.new(0, bodyTop + 30, 0), chest, { name = "LightColumn", material = Enum.Material.Neon, decor = true, transparency = 0.25, castShadow = false })
+	Build.light(column, Color3.new(1, 1, 1), 20, 3)
+	if options.instant or not RunService:IsRunning() then
+		apply(1)
+	else
+		local t0 = os.clock()
+		local conn
+		conn = RunService.Heartbeat:Connect(function()
+			local a = math.clamp((os.clock() - t0) / duration, 0, 1)
+			apply(1 - (1 - a) * (1 - a))
+			if a >= 1 then
+				conn:Disconnect()
+			end
+		end)
+	end
+	return column
+end
+
+----------------------------------------------------------------------------------------
+-- GolfClub (driver): a visual prop only, never a Tool, never in the inventory.
+----------------------------------------------------------------------------------------
+Golf.ClubSkins = {
+	{ minLevel = 0, name = "Silver", head = Palette.MetalGrey, headMaterial = Enum.Material.Metal, shaft = Palette.ShaftBrown, accent = nil },
+	{ minLevel = 10, name = "RedTrim", head = Palette.MetalGrey, headMaterial = Enum.Material.Metal, shaft = Palette.ShaftBrown, accent = Palette.BullseyeRed },
+	{ minLevel = 25, name = "Gold", head = Palette.Gold, headMaterial = Enum.Material.Metal, shaft = c("#B8862B"), accent = Palette.White },
+	{ minLevel = 50, name = "CyanGlass", head = Palette.IceCyan, headMaterial = Enum.Material.Glass, shaft = c("#2B6F8A"), accent = Palette.White },
+}
+
+function Golf.clubSkin(level: number?)
+	local lv = level or 0
+	local best = Golf.ClubSkins[1]
+	for _, skin in Golf.ClubSkins do
+		if lv >= skin.minLevel then
+			best = skin
+		end
+	end
+	return best
+end
+
+-- Club frame: Root at the top of the grip, the shaft runs down -Y, the head points +X (toe).
+function Golf.GolfClub(cf: CFrame, options: any?)
+	options = options or {}
+	local s = options.scale or 1
+	local skin = options.skin or Golf.clubSkin(options.level or 0)
+	local m, root = Build.model("GolfClub", Vector3.new(0.4, 0.4, 0.4) * s)
+	local function at(x, y, z)
+		return CFrame.new(x * s, y * s, z * s)
+	end
+	Build.cylinder(0.35 * s, 1.2 * s, Palette.Black, at(0, -0.6, 0), m, { name = "Grip", decor = true })
+	Build.cylinder(0.25 * s, 4.2 * s, skin.shaft, at(0, -2.4, 0), m, { name = "Shaft", decor = true })
+	local head = Build.brick(Vector3.new(1.6, 0.9, 1.2) * s, skin.head, at(0.45, -4.95, 0), m, { name = "Head", decor = true, material = skin.headMaterial, studs = "top" })
+	if skin.headMaterial == Enum.Material.Glass then
+		head.Transparency = 0.2
+	end
+	for i = -1, 1 do
+		if options.lite then
+			break
+		end
+		Build.part(Vector3.new(1.3, 0.06, 0.04) * s, Palette.Black, at(0.45, -4.95 + i * 0.22, -0.62), m, { name = "Groove", decor = true })
+	end
+	if skin.accent and not options.lite then
+		Build.part(Vector3.new(1.62, 0.16, 1.22) * s, skin.accent, at(0.45, -4.55, 0), m, { name = "Accent", decor = true })
+	end
+	m:SetAttribute("Skin", skin.name)
+	m:PivotTo(cf)
+	return m
+end
+
+-- attachClub: welds a club to the character's right hand with a Motor6D and pops it in (0.2 s).
+function Golf.attachClub(character: Model, level: number?): Model?
+	Golf.detachClub(character)
+	local hand = (character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")) :: BasePart?
+	if not hand then
+		return nil
+	end
+	local club = Golf.GolfClub(hand.CFrame, { level = level })
+	club.Name = "GolfClubProp"
+	local root = club.PrimaryPart :: BasePart
+	for _, p in club:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.Anchored = false
+			p.CanCollide = false
+			p.CanQuery = false
+			p.CanTouch = false
+			p.Massless = true
+			if p ~= root then
+				local weld = Instance.new("WeldConstraint")
+				weld.Part0 = root
+				weld.Part1 = p
+				weld.Parent = p
+			end
+		end
+	end
+	local motor = Instance.new("Motor6D")
+	motor.Name = "ClubGrip"
+	motor.Part0 = hand
+	motor.Part1 = root
+	-- grip in the fist, shaft pointing forward and down from the hand
+	motor.C0 = CFrame.new(0, -hand.Size.Y / 2, 0) * CFrame.Angles(math.rad(90), 0, 0) * CFrame.new(0, 0.6, 0)
+	motor.Parent = hand
+	club.Parent = character
+	if RunService:IsRunning() then
+		club:ScaleTo(0.05)
+		local t0 = os.clock()
+		local conn
+		conn = RunService.Heartbeat:Connect(function()
+			if not club.Parent then
+				conn:Disconnect()
+				return
+			end
+			local a = math.clamp((os.clock() - t0) / 0.2, 0, 1)
+			local back = 1 + 2.7 * (a - 1) ^ 3 + 1.7 * (a - 1) ^ 2 -- ease-out-back
+			club:ScaleTo(math.max(0.05, back))
+			if a >= 1 then
+				club:ScaleTo(1)
+				conn:Disconnect()
+			end
+		end)
+	end
+	return club
+end
+
+function Golf.detachClub(character: Model)
+	local club = character:FindFirstChild("GolfClubProp")
+	if club then
+		club:Destroy()
+	end
+	for _, d in character:GetDescendants() do
+		if d:IsA("Motor6D") and d.Name == "ClubGrip" then
+			d:Destroy()
+		end
+	end
+end
+
+----------------------------------------------------------------------------------------
+-- GolfBall and Tee
+----------------------------------------------------------------------------------------
+function Golf.GolfBall(cf: CFrame, options: any?)
+	options = options or {}
+	local m, root = Build.model("GolfBall", Vector3.new(0.9, 0.9, 0.9))
+	root.CFrame = CFrame.new(0, 0.45, 0)
+	Build.ball(0.9, Palette.White, CFrame.new(0, 0.45, 0), m, { name = "Ball", studs = "all" })
+	m:PivotTo(cf * CFrame.new(0, 0.45, 0))
+	return m
+end
+
+-- Tee: a red stepped cone, wide at the bottom, with a flat top for the chest.
+-- options.height scales it (the aim photo shows a tall tee; default 1.8).
+function Golf.Tee(cf: CFrame, options: any?)
+	options = options or {}
+	local hgt = options.height or 1.8
+	local k = hgt / 1.8
+	local m, root = Build.model("Tee", Vector3.new(2, hgt, 2))
+	root.CFrame = CFrame.new(0, hgt / 2, 0)
+	local red = Palette.BullseyeRed
+	local layers = { { 2.2, 0.3 }, { 1.8, 0.35 }, { 1.4, 0.35 }, { 1.0, 0.4 }, { 0.7, 0.25 } }
+	local y = 0
+	for i, l in layers do
+		local hh = l[2] * k
+		Build.cylinder(l[1], hh, red:Lerp(Color3.new(0.5, 0, 0), (i - 1) * 0.04), CFrame.new(0, y + hh / 2, 0), m, { name = "Cone" })
+		y += hh
+	end
+	Build.cylinder(1.4, 0.15 * k, red, CFrame.new(0, y + 0.075 * k, 0), m, { name = "TopPlate" })
+	m:SetAttribute("TopY", y + 0.15 * k)
+	m:PivotTo(cf * CFrame.new(0, hgt / 2, 0))
+	return m
+end
+
+return Golf
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX00000004"><Properties><string name="Name">Landmarks</string><ProtectedString name="Source"><![CDATA[-- Hub landmarks (prompt 4, section 4): EventFreezeCapsule, QuestNpcDesk, LeaderboardWall,
+-- AdventCalendarHouse, DailyRewardStation, FreePetGiftBox, PlotSign and small decoration.
+
+local RunService = game:GetService("RunService")
+
+local Build = require(script.Parent.Build)
+local Characters = require(script.Parent.Characters)
+local Palette = require(script.Parent.Parent.Palette)
+
+local Landmarks = {}
+
+----------------------------------------------------------------------------------------
+-- Shared gift-box builder: body, two ribbon bands crossing over the top, a bow.
+----------------------------------------------------------------------------------------
+local function bow(parent: Instance, top: CFrame, size: number, color: Color3)
+	-- two loops (rings standing up, tilted outward), a knot and two tails
+	for _, side in { -1, 1 } do
+		-- blocky loop: a rectangle frame of four bars, tilted outward
+		local loopCf = top * CFrame.new(side * size * 0.42, size * 0.32, 0) * CFrame.Angles(0, 0, math.rad(-30 * side))
+		local lw, lh, t, d = size * 0.62, size * 0.5, size * 0.16, size * 0.26
+		for _, bar in {
+			{ Vector3.new(lw, t, d), CFrame.new(0, lh / 2 - t / 2, 0) },
+			{ Vector3.new(lw, t, d), CFrame.new(0, -lh / 2 + t / 2, 0) },
+			{ Vector3.new(t, lh - 2 * t, d * 0.96), CFrame.new(-lw / 2 + t / 2, 0, 0) },
+			{ Vector3.new(t, lh - 2 * t, d * 0.96), CFrame.new(lw / 2 - t / 2, 0, 0) },
+		} do
+			Build.part(bar[1], color, loopCf * bar[2], parent, { name = "BowLoop", decor = true })
+		end
+		Build.part(Vector3.new(size * 0.18, size * 0.5, size * 0.1), color, top * CFrame.new(side * size * 0.2, -size * 0.05, -size * 0.15) * CFrame.Angles(0, 0, math.rad(25 * side)), parent, { name = "BowTail", decor = true })
+	end
+	Build.brick(Vector3.new(size * 0.3, size * 0.3, size * 0.3), color:Lerp(Color3.new(0, 0, 0), 0.1), top * CFrame.new(0, size * 0.12, 0), parent, { name = "BowKnot", decor = true })
+end
+
+local function giftBox(parent: Instance, cf: CFrame, size: Vector3, body: Color3, ribbon: Color3, opts: any?)
+	opts = opts or {}
+	local bw = opts.ribbonWidth or math.min(size.X, size.Z) * 0.18
+	local b = Build.brick(size, body, cf, parent, { name = opts.bodyName or "GiftBody", studs = "all", decor = opts.decor })
+	Build.part(Vector3.new(bw, size.Y + 0.06, size.Z + 0.08), ribbon, cf, parent, { name = "Ribbon", decor = true })
+	Build.part(Vector3.new(size.X + 0.08, size.Y + 0.06, bw), ribbon, cf, parent, { name = "Ribbon", decor = true })
+	if opts.bow ~= false then
+		bow(parent, cf * CFrame.new(0, size.Y / 2, 0), opts.bowSize or math.min(size.X, size.Z) * 0.55, ribbon)
+	end
+	return b
+end
+Landmarks.giftBox = giftBox
+
+----------------------------------------------------------------------------------------
+-- EventFreezeCapsule: upright glass cylinder 14 x 16 on a glowing cyan ice pad.
+----------------------------------------------------------------------------------------
+function Landmarks.EventFreezeCapsule(cf: CFrame, options: any?)
+	local m, root = Build.model("EventFreezeCapsule", Vector3.new(18, 1, 18))
+	root.CFrame = CFrame.new(0, 0.5, 0)
+	local glassColor = Color3.fromHex("#DDF3FF")
+	-- ice pad (radius 9, 0.4 thick, Neon) with shards
+	local pad = Build.cylinder(18, 0.4, Palette.IceCyan, CFrame.new(0, 0.2, 0), m, { name = "IcePad", material = Enum.Material.Neon, transparency = 0.25, castShadow = false })
+	pad:SetAttribute("Pulse", true)
+	local rng = Build.rng(11)
+	for i = 1, 10 do
+		local a = (i / 10) * math.pi * 2 + rng:NextNumber(-0.2, 0.2)
+		local r = rng:NextNumber(7.2, 8.6)
+		local h = rng:NextNumber(1.5, 3.5)
+		Build.part(Vector3.new(0.9, h, 0.9), Color3.fromHex("#BFF4FF"), CFrame.new(math.cos(a) * r, 0.4 + h / 2 - 0.3, math.sin(a) * r) * CFrame.Angles(rng:NextNumber(-0.4, 0.4), a, rng:NextNumber(-0.4, 0.4)), m, { name = "IceShard", material = Enum.Material.Ice, transparency = 0.15, decor = true })
+	end
+	-- navy bands (1.5 high) at top and bottom with a ring of white studs
+	local y0 = 0.4
+	for _, by in { y0 + 0.75, y0 + 12.25 } do
+		Build.cylinder(14.6, 1.5, Palette.Navy, CFrame.new(0, by, 0), m, { name = "Band" })
+		Build.ring(7.35, 0.45, 0.45, Palette.White, CFrame.new(0, by, 0), m, { name = "BandStuds", segments = 24, gap = 0.55 })
+	end
+	-- glass body between the bands
+	Build.cylinder(13.6, 10, glassColor, CFrame.new(0, y0 + 6.5, 0), m, { name = "Glass", material = Enum.Material.Glass, transparency = 0.35 })
+	Build.cylinder(11, 9.6, Color3.fromHex("#9FE3FF"), CFrame.new(0, y0 + 6.5, 0), m, { name = "Frost", transparency = 0.7, decor = true, castShadow = false })
+	-- domed, studded lid with a small pipe on top
+	Build.cylinder(13.6, 1.4, Palette.White, CFrame.new(0, y0 + 13.7, 0), m, { name = "Dome1", studs = "all" })
+	Build.cylinder(10.5, 1.1, Palette.White, CFrame.new(0, y0 + 14.95, 0), m, { name = "Dome2", studs = "all" })
+	Build.cylinder(6.5, 0.9, Palette.White, CFrame.new(0, y0 + 15.95, 0), m, { name = "Dome3", studs = "all" })
+	Build.cylinder(1.4, 1.6, Palette.MetalGrey, CFrame.new(0, y0 + 17.2, 0), m, { name = "Pipe", material = Enum.Material.Metal })
+	Build.ball(1.6, Color3.fromHex("#BFE6FF"), CFrame.new(0, y0 + 18.1, 0), m, { name = "PipeCap", material = Enum.Material.Glass, transparency = 0.2 })
+	-- snowflake emblem (disc radius 3.5, white snowflake on blue) on the front (-Z)
+	local ecf = CFrame.new(0, y0 + 6.8, -6.95)
+	Build.part(Vector3.new(0.3, 7.6, 7.6), Palette.White, ecf * CFrame.Angles(0, math.rad(90), 0), m, { name = "EmblemRim", shape = "Cylinder" })
+	Build.part(Vector3.new(0.3, 7, 7), Palette.StallBlue, ecf * CFrame.new(0, 0, -0.1) * CFrame.Angles(0, math.rad(90), 0), m, { name = "Emblem", shape = "Cylinder" })
+	for k = 0, 2 do
+		local arm = ecf * CFrame.new(0, 0, -0.32) * CFrame.Angles(0, 0, math.rad(k * 60))
+		Build.part(Vector3.new(0.45, 5, 0.1), Palette.White, arm, m, { name = "Flake", decor = true })
+		for _, sy in { -1, 1 } do
+			for _, sx in { -1, 1 } do
+				Build.part(Vector3.new(0.3, 1.1, 0.1), Palette.White, arm * CFrame.new(sx * 0.35, sy * 1.6, 0) * CFrame.Angles(0, 0, math.rad(40 * sx * sy)), m, { name = "FlakeTick", decor = true })
+			end
+		end
+	end
+	-- particles: light snow and steam
+	local snowAnchor = Build.invisible("SnowAnchor", Vector3.new(20, 1, 20), CFrame.new(0, 22, 0), m)
+	Build.particles(snowAnchor, { name = "Snow", rate = 10, speedMin = 1, speedMax = 2, lifeMin = 6, lifeMax = 9, size = 0.35, spread = 25, acceleration = Vector3.new(0, -0.6, 0), lightEmission = 0.3 })
+	Build.particles(pad, { name = "Steam", rate = 5, color = Color3.fromHex("#E6FBFF"), size = 1.6, lifeMin = 1.5, lifeMax = 2.5, speedMin = 0.5, speedMax = 1.2, spread = 20, transparency = 0.6, lightEmission = 0.2, texture = "rbxasset://textures/particles/smoke_main.dds" })
+	-- label
+	local anchor = Build.invisible("LabelAnchor", Vector3.new(1, 1, 1), CFrame.new(0, 22, 0), m)
+	Build.billboard(anchor, {
+		{ name = "Title", text = "EVENT", color = Color3.fromHex("#8FD3FF"), size = 0.6, stroke = Palette.Navy },
+		{ name = "Timer", text = "FREEZE ENDS IN 2:09", color = Palette.White, size = 0.4 },
+	}, { name = "EventLabel", width = 16, height = 5 })
+	m:PivotTo(cf * CFrame.new(0, 0.5, 0))
+	return m
+end
+
+----------------------------------------------------------------------------------------
+-- QuestNpcDesk: a blue desk with a boombox and the quest NPC behind it; a bobbing "!".
+----------------------------------------------------------------------------------------
+function Landmarks.QuestNpcDesk(cf: CFrame, options: any?)
+	local m, root = Build.model("QuestNpcDesk", Vector3.new(6, 1, 3))
+	root.CFrame = CFrame.new(0, 0.5, 0)
+	Build.brick(Vector3.new(6, 3, 3), Palette.StallBlue, CFrame.new(0, 1.5, 0), m, { name = "Desk", studs = "all" })
+	Build.brick(Vector3.new(6.4, 0.4, 3.4), Palette.Navy, CFrame.new(0, 3.2, 0), m, { name = "DeskTop" })
+	-- boombox
+	local bcf = CFrame.new(1.5, 3.4, 0)
+	Build.brick(Vector3.new(2.4, 1.3, 0.9), Palette.MetalGrey, bcf * CFrame.new(0, 0.65, 0), m, { name = "Boombox" })
+	for _, x in { -0.65, 0.65 } do
+		Build.part(Vector3.new(0.1, 0.9, 0.9), Palette.Black, bcf * CFrame.new(x, 0.65, -0.47) * CFrame.Angles(0, math.rad(90), 0), m, { name = "Speaker", shape = "Cylinder", decor = true })
+	end
+	Build.part(Vector3.new(1.8, 0.15, 0.15), Palette.Black, bcf * CFrame.new(0, 1.45, 0), m, { name = "Handle", decor = true })
+	-- NPC sits behind the desk, facing -Z
+	local npc = Characters.QuestNpc(CFrame.new(0, 0.6, 2.2), { seated = true })
+	npc.Parent = m
+	local stool = Build.brick(Vector3.new(2.2, 2, 2), Palette.Navy, CFrame.new(0, 1, 2.6), m, { name = "Stool" })
+	local _ = stool
+	-- yellow "!" above his head
+	local bang = Build.invisible("QuestMarker", Vector3.new(1, 1, 1), CFrame.new(0, 9.5, 2.2), m)
+	Build.billboard(bang, { { name = "Mark", text = "!", color = Color3.fromHex("#FFD83D"), stroke = Color3.fromHex("#5A3A00"), strokeThickness = 4 } }, { name = "QuestMark", width = 3, height = 4 })
+	bang:SetAttribute("Bob", 0.5)
+	local pad = Build.invisible("PromptPart", Vector3.new(6, 4, 3), CFrame.new(0, 2, -2.5), m)
+	Build.prompt(pad, "OpenEvent", "Quests", m)
+	m:PivotTo(cf * CFrame.new(0, 0.5, 0))
+	return m
+end
+
+----------------------------------------------------------------------------------------
+-- LeaderboardWall: three tall black panels with colored headers and 10 rows each.
+----------------------------------------------------------------------------------------
+Landmarks.Leaderboards = {
+	{ id = "MostAnimals", title = "MOST ANIMALS", color = Palette.BoardOrange },
+	{ id = "TopMoney", title = "TOP MONEY", color = Palette.BoardGreen },
+	{ id = "LuckiestCatch", title = "LUCKIEST CATCH", color = Palette.BoardPurple },
+}
+
+local function boardRows(panel: BasePart, color: Color3)
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "Rows"
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
+	gui.LightInfluence = 0
+	local list = Instance.new("UIListLayout")
+	list.Padding = UDim.new(0, 4)
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Parent = gui
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 12)
+	pad.PaddingLeft = UDim.new(0, 12)
+	pad.PaddingRight = UDim.new(0, 12)
+	pad.Parent = gui
+	for i = 1, 10 do
+		local row = Instance.new("Frame")
+		row.Name = "Row" .. i
+		row.LayoutOrder = i
+		row.Size = UDim2.new(1, 0, 0.085, 0)
+		row.BackgroundColor3 = (i % 2 == 0) and Color3.fromRGB(34, 36, 46) or Color3.fromRGB(26, 28, 36)
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0.25, 0)
+		corner.Parent = row
+		local function cell(name: string, text: string, x: number, w: number, align: Enum.TextXAlignment, c: Color3)
+			local l = Instance.new("TextLabel")
+			l.Name = name
+			l.BackgroundTransparency = 1
+			l.Position = UDim2.fromScale(x, 0.1)
+			l.Size = UDim2.fromScale(w, 0.8)
+			l.Text = text
+			l.TextColor3 = c
+			l.TextScaled = true
+			l.TextXAlignment = align
+			l.Font = Enum.Font.FredokaOne
+			l.Parent = row
+		end
+		cell("Rank", "#" .. i, 0.02, 0.14, Enum.TextXAlignment.Left, color)
+		cell("PlayerName", "Player" .. i, 0.17, 0.5, Enum.TextXAlignment.Left, Color3.new(1, 1, 1))
+		cell("Value", "0", 0.68, 0.3, Enum.TextXAlignment.Right, Color3.fromRGB(200, 200, 210))
+		row.Parent = gui
+	end
+	gui.Parent = panel
+	return gui
+end
+
+function Landmarks.LeaderboardWall(cf: CFrame, options: any?)
+	local m, root = Build.model("LeaderboardWall", Vector3.new(22, 1, 2))
+	root.CFrame = CFrame.new(0, 0.5, 0)
+	for i, info in Landmarks.Leaderboards do
+		local x = (i - 2) * 7.5
+		local tilt = CFrame.new(x, 3, 0) * CFrame.Angles(math.rad(8), 0, 0) -- tilted back 8 degrees (top moves +Z)
+		for _, px in { -2, 2 } do
+			Build.brick(Vector3.new(0.8, 3, 0.8), Palette.Black, CFrame.new(x + px, 1.5, 0.3), m, { name = "Post" })
+		end
+		local panel = Build.part(Vector3.new(6, 14, 0.6), Palette.Black, tilt * CFrame.new(0, 7, 0), m, { name = "Panel_" .. info.id })
+		-- bevel frame
+		Build.part(Vector3.new(6.4, 14.4, 0.4), Color3.fromRGB(40, 42, 52), tilt * CFrame.new(0, 7, 0.2), m, { name = "Bevel" })
+		local header = Build.brick(Vector3.new(6.4, 1.8, 0.5), info.color, tilt * CFrame.new(0, 14.6, -0.2), m, { name = "Header", studs = "top" })
+		Build.surfaceText(header, Enum.NormalId.Front, info.title, Palette.White, { name = "Title" })
+		boardRows(panel, info.color)
+		panel:SetAttribute("Leaderboard", info.id)
+	end
+	m:PivotTo(cf * CFrame.new(0, 0.5, 0))
+	return m
+end
+
+----------------------------------------------------------------------------------------
+-- AdventCalendarHouse: a gift-box house 12 x 12 x 10, snowy wavy top, gold ribbons, big bow.
+----------------------------------------------------------------------------------------
+function Landmarks.AdventCalendarHouse(cf: CFrame, options: any?)
+	local m, root = Build.model("AdventCalendarHouse", Vector3.new(12, 1, 12))
+	root.CFrame = CFrame.new(0, 0.5, 0)
+	local H = 10
+	giftBox(m, CFrame.new(0, H / 2, 0), Vector3.new(12, H, 12), Palette.AdventRed, Palette.Gold, { bow = false, ribbonWidth = 2.2, bodyName = "Body" })
+	-- snowy wavy studded layer on top, dripping down the sides
+	Build.brick(Vector3.new(12.6, 1.2, 12.6), Palette.Snow, CFrame.new(0, H + 0.5, 0), m, { name = "SnowTop", studs = "top" })
+	local rng = Build.rng(5)
+	for side = 0, 3 do
+		local rot = CFrame.Angles(0, side * math.pi / 2, 0)
+		local x = -5.4
+		while x < 5.6 do
+			local w = rng:NextNumber(1.4, 2.4)
+			local drop = rng:NextNumber(0.6, 2.0)
+			Build.brick(Vector3.new(w, drop, 0.6), Palette.Snow, rot * CFrame.new(x + w / 2, H - drop / 2 + 0.1, -6.15), m, { name = "SnowDrip", studs = false, decor = true })
+			x += w
+		end
+	end
+	-- ribbons continue over the snow, then the big gold bow on the roof
+	Build.part(Vector3.new(2.2, 0.2, 12.7), Palette.Gold, CFrame.new(0, H + 1.15, 0), m, { name = "Ribbon", decor = true })
+	Build.part(Vector3.new(12.7, 0.2, 2.2), Palette.Gold, CFrame.new(0, H + 1.15, 0), m, { name = "Ribbon", decor = true })
+	bow(m, CFrame.new(0, H + 1.2, 0), 6, Palette.Gold)
+	-- small snow drifts around the base
+	for i = 1, 7 do
+		local a = (i / 7) * math.pi * 2 + 0.3
+		local r = 7 + rng:NextNumber(-0.3, 0.8)
+		local s = rng:NextNumber(1.6, 3)
+		local drift = CFrame.new(math.cos(a) * r, 0, math.sin(a) * r) * CFrame.Angles(0, a, 0)
+		Build.brick(Vector3.new(s * 1.4, s * 0.35, s), Palette.Snow, drift * CFrame.new(0, s * 0.175, 0), m, { name = "SnowDrift", decor = true })
+		Build.brick(Vector3.new(s * 0.8, s * 0.3, s * 0.6), Palette.Snow, drift * CFrame.new(0, s * 0.5, 0), m, { name = "SnowDrift", decor = true })
+	end
+	-- a door on the front (-Z) so it reads as a house
+	Build.brick(Vector3.new(3, 5, 0.4), Palette.WoodDark, CFrame.new(-3.4, 2.5, -6.1), m, { name = "Door", studs = "front" })
+	Build.ball(0.35, Palette.Gold, CFrame.new(-2.3, 2.5, -6.35), m, { name = "Knob", decor = true })
+	local anchor = Build.invisible("LabelAnchor", Vector3.new(1, 1, 1), CFrame.new(0, H + 9, 0), m)
+	Build.billboard(anchor, {
+		{ name = "Title", text = "ADVENT CALENDAR", color = Color3.fromHex("#8FD3FF"), size = 0.55, stroke = Palette.Navy },
+		{ name = "Timer", text = "OPENS IN 2d 6h 27m", color = Palette.White, size = 0.45 },
+	}, { name = "AdventLabel", width = 16, height = 4 })
+	local pad = Build.invisible("PromptPart", Vector3.new(8, 6, 3), CFrame.new(0, 3, -7.5), m)
+	Build.prompt(pad, "OpenAdvent", "Advent", m)
+	m:PivotTo(cf * CFrame.new(0, 0.5, 0))
+	return m
+end
+
+----------------------------------------------------------------------------------------
+-- DailyRewardStation: stepped tan pedestal, floating rotating gift, calendar board, beam.
+----------------------------------------------------------------------------------------
+function Landmarks.DailyRewardStation(cf: CFrame, options: any?)
+	options = options or {}
+	local m, root = Build.model("DailyRewardStation", Vector3.new(6, 1, 6))
+	root.CFrame = CFrame.new(0, 0.5, 0)
+	Build.brick(Vector3.new(6, 1, 6), Palette.TanBrick, CFrame.new(0, 0.5, 0), m, { name = "Step1", studs = "topsides" })
+	Build.brick(Vector3.new(4.6, 1, 4.6), Palette.TanBrick:Lerp(Color3.new(1, 1, 1), 0.12), CFrame.new(0, 1.5, 0), m, { name = "Step2", studs = "topsides" })
+	for _, z in { -3.05, 3.05 } do
+		Build.part(Vector3.new(6.1, 0.25, 0.15), Palette.Gold, CFrame.new(0, 1.0, z), m, { name = "GoldTrim", material = Enum.Material.Metal })
+	end
+	for _, x in { -3.05, 3.05 } do
+		Build.part(Vector3.new(0.15, 0.25, 6.1), Palette.Gold, CFrame.new(x, 1.0, 0), m, { name = "GoldTrim", material = Enum.Material.Metal })
+	end
+	-- floating gift (spins and bobs on the client)
+	local gift = Instance.new("Model")
+	gift.Name = "FloatingGift"
+	giftBox(gift, CFrame.new(0, 5, 0), Vector3.new(4, 4, 4), Palette.StallRed, Palette.Gold, { decor = true })
+	gift:SetAttribute("Spin", 25)
+	gift:SetAttribute("Bob", 0.4)
+	Build.ring(3.4, 0.25, 0.1, Palette.Gold, CFrame.new(0, 2.6, 0), gift, { name = "SparkleRing", neon = true, segments = 20, gap = 0.5 })
+	gift.Parent = m
+	local giftBody = gift:FindFirstChild("GiftBody")
+	if giftBody then
+		Build.particles(giftBody, { name = "Sparkles", color = Palette.Gold, rate = 6, size = 0.4 })
+	end
+	-- light beam, shown only while a reward is ready
+	local beam = Build.cylinder(0.9, 40, Palette.Gold, CFrame.new(0, 7 + 20, 0), m, { name = "ReadyBeam", material = Enum.Material.Neon, decor = true, transparency = 1, castShadow = false })
+	beam:SetAttribute("ShowWhenReady", true)
+	-- calendar board behind (8 x 5 x 0.6) with 7 windows
+	for _, x in { -3.2, 3.2 } do
+		Build.brick(Vector3.new(0.6, 6, 0.6), Palette.WoodDark, CFrame.new(x, 3, 4.2), m, { name = "BoardPost" })
+	end
+	local board = Build.brick(Vector3.new(8, 5, 0.6), Palette.WoodBrown, CFrame.new(0, 6.5, 4.2), m, { name = "CalendarBoard", studs = "top" })
+	local sg = Instance.new("SurfaceGui")
+	sg.Name = "Calendar"
+	sg.Face = Enum.NormalId.Front
+	sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	sg.PixelsPerStud = 40
+	sg.LightInfluence = 0
+	local grid = Instance.new("UIGridLayout")
+	grid.CellSize = UDim2.fromScale(0.12, 0.6)
+	grid.CellPadding = UDim2.fromScale(0.015, 0)
+	grid.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	grid.VerticalAlignment = Enum.VerticalAlignment.Center
+	grid.SortOrder = Enum.SortOrder.LayoutOrder
+	grid.Parent = sg
+	local ticked = options.ticked or 0
+	for d = 1, 7 do
+		local w = Instance.new("TextLabel")
+		w.Name = "Day" .. d
+		w.LayoutOrder = d
+		w.Text = tostring(d)
+		w.TextScaled = true
+		w.Font = Enum.Font.FredokaOne
+		w.TextColor3 = Color3.new(1, 1, 1)
+		w.BackgroundColor3 = d <= ticked and Palette.BoardGreen or Color3.fromRGB(60, 40, 30)
+		local cc = Instance.new("UICorner")
+		cc.CornerRadius = UDim.new(0.2, 0)
+		cc.Parent = w
+		w.Parent = sg
+	end
+	sg.Parent = board
+	local anchor = Build.invisible("LabelAnchor", Vector3.new(1, 1, 1), CFrame.new(0, 11, 0), m)
+	Build.billboard(anchor, { { name = "Title", text = "DAILY REWARD", color = Palette.Gold, stroke = Color3.fromHex("#5A3A00") } }, { name = "DailyLabel", width = 12, height = 2.5 })
+	local pad = Build.invisible("PromptPart", Vector3.new(6, 4, 3), CFrame.new(0, 2, -4.5), m)
+	Build.prompt(pad, "OpenDaily", "Daily Reward", m)
+	m:PivotTo(cf * CFrame.new(0, 0.5, 0))
+	return m
+end
+
+----------------------------------------------------------------------------------------
+-- FreePetGiftBox: gold-and-white gift 5 x 5 x 5 with a hinged lid, for the free-pet animation.
+----------------------------------------------------------------------------------------
+function Landmarks.FreePetGiftBox(cf: CFrame, options: any?)
+	local m, root = Build.model("FreePetGiftBox", Vector3.new(5, 5, 5))
+	root.CFrame = CFrame.new(0, 2.5, 0)
+	local gold, white = Palette.Gold, Palette.White
+	local body = Build.brick(Vector3.new(5, 4, 5), gold, CFrame.new(0, 2, 0), m, { name = "Body", studs = "sides", material = Enum.Material.Plastic })
+	local _ = body
+	for _, p in { Vector3.new(1, 4.06, 5.08), Vector3.new(5.08, 4.06, 1) } do
+		local r = Build.part(p, white, CFrame.new(0, 2, 0), m, { name = "Ribbon", decor = true })
+		r:SetAttribute("Section", "Ribbon")
+	end
+	-- lid (1 stud, slightly wider) with ribbon and bow, hinged at the back
+	local lid = Instance.new("Model")
+	lid.Name = "Lid"
+	Build.brick(Vector3.new(5.4, 1, 5.4), gold, CFrame.new(0, 4.5, 0), lid, { name = "LidBody", studs = "top" })
+	Build.part(Vector3.new(1, 1.06, 5.48), white, CFrame.new(0, 4.5, 0), lid, { name = "Ribbon", decor = true })
+	Build.part(Vector3.new(5.48, 1.06, 1), white, CFrame.new(0, 4.5, 0), lid, { name = "Ribbon", decor = true })
+	bow(lid, CFrame.new(0, 5, 0), 2.8, white)
+	lid.Parent = m
+	Build.light(root, Palette.Gold, 10, 1)
+	m:PivotTo(cf * CFrame.new(0, 2.5, 0))
+	return m
+end
+
+local function animate(duration: number, step: (number) -> ())
+	if not RunService:IsRunning() then
+		step(1)
+		return
+	end
+	local t0 = os.clock()
+	local conn
+	conn = RunService.Heartbeat:Connect(function()
+		local a = math.clamp((os.clock() - t0) / duration, 0, 1)
+		step(a)
+		if a >= 1 then
+			conn:Disconnect()
+		end
+	end)
+end
+
+-- dropGift: the box falls from 120 studs above the position with a light beam (1.2 s).
+function Landmarks.dropGift(box: Model, position: Vector3, onLanded: (() -> ())?)
+	local target = CFrame.new(position + Vector3.new(0, 2.5, 0))
+	local beam = Build.cylinder(2, 120, Palette.Gold, CFrame.new(position + Vector3.new(0, 60, 0)), box, { name = "DropBeam", material = Enum.Material.Neon, decor = true, transparency = 0.5, castShadow = false })
+	animate(1.2, function(a)
+		local fall = a * a -- accelerate like gravity
+		box:PivotTo(target * CFrame.new(0, 120 * (1 - fall), 0) * CFrame.Angles(0, (1 - a) * math.pi * 2, 0))
+		beam.CFrame = CFrame.new(position + Vector3.new(0, 60, 0))
+		if a >= 1 then
+			beam:Destroy()
+			if onLanded then
+				onLanded()
+			end
+		end
+	end)
+end
+
+-- openGift: the ribbon unties (shrinks away), the lid pops up and flips back.
+function Landmarks.openGift(box: Model)
+	-- lihfolk-ignore: findfirstchild-chain (every use below is guarded by `if lid`)
+	local lid = box:FindFirstChild("Lid") :: Model?
+	local ribbons = {}
+	for _, p in box:GetChildren() do
+		if p:IsA("BasePart") and p:GetAttribute("Section") == "Ribbon" then
+			table.insert(ribbons, { part = p, size = p.Size })
+		end
+	end
+	local lidStart = lid and lid:GetPivot()
+	local hinge = (box.PrimaryPart :: BasePart).CFrame * CFrame.new(0, 2.5, 2.7)
+	local lidRel = lidStart and hinge:ToObjectSpace(lidStart)
+	animate(0.6, function(a)
+		for _, r in ribbons do
+			r.part.Size = r.size * Vector3.new(1, 1 - a, 1)
+			r.part.Transparency = a
+		end
+		if lid and lidRel then
+			local pop = math.sin(math.min(1, a * 1.4) * math.pi / 2)
+			lid:PivotTo(hinge * CFrame.new(0, pop * 3, 0) * CFrame.Angles(math.rad(120) * pop, 0, 0) * lidRel)
+		end
+	end)
+end
+
+----------------------------------------------------------------------------------------
+-- Small decoration
+----------------------------------------------------------------------------------------
+function Landmarks.PlotSign(cf: CFrame, options: any?)
+	options = options or {}
+	local m, root = Build.model("PlotSign", Vector3.new(6, 1, 1))
+	root.CFrame = CFrame.new(0, 0.5, 0)
+	for _, x in { -2.2, 2.2 } do
+		Build.brick(Vector3.new(0.6, 4.5, 0.6), Palette.WoodDark, CFrame.new(x, 2.25, 0), m, { name = "Post" })
+	end
+	local board = Build.brick(Vector3.new(6, 2.2, 0.4), Palette.WoodBrown, CFrame.new(0, 4.2, 0), m, { name = "Board", studs = "top" })
+	Build.surfaceText(board, Enum.NormalId.Front, options.text or "PLOT", Palette.White, { name = "Text" })
+	Build.surfaceText(board, Enum.NormalId.Back, options.text or "PLOT", Palette.White, { name = "TextBack" })
+	m:PivotTo(cf * CFrame.new(0, 0.5, 0))
+	return m
+end
+
+function Landmarks.BlueCrate(cf: CFrame, options: any?)
+	local m, root = Build.model("BlueCrate", Vector3.new(3, 3, 3))
+	root.CFrame = CFrame.new(0, 1.5, 0)
+	local blue = Palette.StallBlue
+	Build.brick(Vector3.new(3, 3, 3), blue, CFrame.new(0, 1.5, 0), m, { name = "Box", studs = "all" })
+	-- darker frame edges
+	for _, y in { 0.2, 2.8 } do
+		Build.part(Vector3.new(3.1, 0.4, 3.1), Palette.Navy, CFrame.new(0, y, 0), m, { name = "Frame" })
+	end
+	for _, x in { -1.35, 1.35 } do
+		for _, z in { -1.35, 1.35 } do
+			Build.part(Vector3.new(0.4, 3.05, 0.4), Palette.Navy, CFrame.new(x, 1.5, z), m, { name = "Frame" })
+		end
+	end
+	m:PivotTo(cf * CFrame.new(0, 1.5, 0))
+	return m
+end
+
+function Landmarks.Bench(cf: CFrame, options: any?)
+	local m, root = Build.model("Bench", Vector3.new(6, 1, 2))
+	root.CFrame = CFrame.new(0, 0.5, 0)
+	for _, x in { -2.3, 2.3 } do
+		Build.brick(Vector3.new(0.8, 1.6, 1.8), Palette.WoodDark, CFrame.new(x, 0.8, 0), m, { name = "Leg" })
+	end
+	Build.brick(Vector3.new(6, 0.5, 2), Palette.StallBlue, CFrame.new(0, 1.85, 0), m, { name = "Seat" })
+	Build.brick(Vector3.new(6, 1.6, 0.4), Palette.StallBlue, CFrame.new(0, 2.9, 0.85), m, { name = "Back" })
+	m:PivotTo(cf * CFrame.new(0, 0.5, 0))
+	return m
+end
+
+function Landmarks.BrickStack(cf: CFrame, options: any?)
+	local m, root = Build.model("BrickStack", Vector3.new(4, 1, 2))
+	root.CFrame = CFrame.new(0, 0.5, 0)
+	local rows = { { -1, 0 }, { 1, 0 }, { 0, 1 } }
+	for i, r in rows do
+		Build.brick(Vector3.new(2, 1.2, 2), Palette.TanBrick:Lerp(Color3.new(0, 0, 0), (i % 2) * 0.08), CFrame.new(r[1], 0.6 + r[2] * 1.2, 0), m, { name = "Brick", studs = "topsides" })
+	end
+	m:PivotTo(cf * CFrame.new(0, 0.5, 0))
+	return m
+end
+
+return Landmarks
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX00000005"><Properties><string name="Name">Nature</string><ProtectedString name="Source"><![CDATA[-- Nature and map props (prompt 4, section 6): VoxelTree (3 variants), RockCluster, LampPost,
+-- WorldEntranceBillboard (big gate + small side sign) and LaneMarker pieces.
+
+local Build = require(script.Parent.Build)
+local Palette = require(script.Parent.Parent.Palette)
+
+local Nature = {}
+
+-- VoxelTree: options.variant = "tree" (default), "bush" or "snowy"; options.seed varies it.
+-- Trunk 2 x 6 x 2, three stacked foliage cubes 8, 6, 4 (offset a little, like the photos).
+function Nature.VoxelTree(cf: CFrame, options: any?)
+	options = options or {}
+	local variant = options.variant or "tree"
+	local rng = Build.rng(options.seed or 3)
+	local m, root = Build.model("VoxelTree", Vector3.new(2, 1, 2))
+	root.CFrame = CFrame.new(0, 0.5, 0)
+	local green = options.leaf or Palette.TreeGreen
+	local greenLight = options.leafLight or Palette.TreeGreenLight
+	if variant == "bush" then
+		Build.brick(Vector3.new(5, 3, 5), green, CFrame.new(0, 1.5, 0), m, { name = "Leaves", studs = "topsides" })
+		Build.brick(Vector3.new(3, 2, 3), greenLight, CFrame.new(rng:NextNumber(-0.8, 0.8), 3.5, rng:NextNumber(-0.8, 0.8)), m, { name = "Leaves", studs = "topsides" })
+	else
+		local trunkH = options.trunkHeight or 6
+		Build.brick(Vector3.new(2, trunkH, 2), Palette.Trunk, CFrame.new(0, trunkH / 2, 0), m, { name = "Trunk", studs = "sides" })
+		local y = trunkH
+		local sizes = { 8, 6, 4 }
+		for i, s in sizes do
+			local ox = (i == 1) and 0 or rng:NextNumber(-1, 1)
+			local oz = (i == 1) and 0 or rng:NextNumber(-1, 1)
+			local color = (i % 2 == 1) and green or greenLight
+			Build.brick(Vector3.new(s, s * 0.75, s), color, CFrame.new(ox, y + s * 0.375 - 0.5, oz), m, { name = "Leaves", studs = "topsides" })
+			if variant == "snowy" then
+				Build.brick(Vector3.new(s + 0.2, 0.6, s + 0.2), Palette.Snow, CFrame.new(ox, y + s * 0.75 - 0.5 + 0.3, oz), m, { name = "SnowCap", studs = "top" })
+			end
+			y += s * 0.75 - 0.6
+		end
+		-- a side clump so the silhouette is not a perfect stack
+		Build.brick(Vector3.new(3, 3, 3), greenLight, CFrame.new(rng:NextInteger(0, 1) == 1 and 4.5 or -4.5, trunkH + 1.5, rng:NextNumber(-1.5, 1.5)), m, { name = "Leaves", studs = "topsides" })
+	end
+	m:PivotTo(cf * CFrame.new(0, 0.5, 0))
+	return m
+end
+
+-- RockCluster: 3 to 5 grey cubes (1 to 3 studs) tilted a few degrees.
+function Nature.RockCluster(cf: CFrame, options: any?)
+	options = options or {}
+	local rng = Build.rng(options.seed or 9)
+	local m, root = Build.model("RockCluster", Vector3.new(4, 1, 4))
+	root.CFrame = CFrame.new(0, 0.5, 0)
+	local n = rng:NextInteger(3, 5)
+	local colorA = options.color or Palette.Rock
+	local colorB = options.colorDark or Palette.RockDark
+	for i = 1, n do
+		local s = (options.scale or 1) * rng:NextNumber(1, 3)
+		local x, z = rng:NextNumber(-1.8, 1.8), rng:NextNumber(-1.8, 1.8)
+		Build.brick(Vector3.new(s, s * 0.8, s), (i % 2 == 0) and colorA or colorB, CFrame.new(x, s * 0.35, z) * CFrame.Angles(math.rad(rng:NextNumber(-8, 8)), math.rad(rng:NextNumber(0, 90)), math.rad(rng:NextNumber(-8, 8))), m, { name = "Rock", studs = "top" })
+	end
+	m:PivotTo(cf * CFrame.new(0, 0.5, 0))
+	return m
+end
+
+-- LampPost: red/white striped pole 10 high, a star sign and a cluster of white bulbs.
+function Nature.LampPost(cf: CFrame, options: any?)
+	local m, root = Build.model("LampPost", Vector3.new(1, 1, 1))
+	root.CFrame = CFrame.new(0, 0.5, 0)
+	Build.brick(Vector3.new(2, 0.6, 2), Palette.Black, CFrame.new(0, 0.3, 0), m, { name = "Base" })
+	for i = 0, 9 do
+		Build.cylinder(0.8, 1, (i % 2 == 0) and Palette.StallRed or Palette.White, CFrame.new(0, 0.6 + i + 0.5, 0), m, { name = "Pole" })
+	end
+	-- star sign
+	local sign = Build.brick(Vector3.new(2.4, 2.4, 0.3), Palette.Navy, CFrame.new(1.4, 8, 0), m, { name = "StarSign" })
+	Build.surfaceText(sign, Enum.NormalId.Front, "★", Palette.Gold, { name = "Star" })
+	Build.surfaceText(sign, Enum.NormalId.Back, "★", Palette.Gold, { name = "StarBack" })
+	-- bulbs
+	local bulbs = { { 0, 11.2, 0 }, { 0.7, 10.9, 0.3 }, { -0.7, 10.9, 0.3 }, { 0.3, 10.9, -0.7 }, { -0.4, 11.7, -0.3 } }
+	local firstBulb: BasePart? = nil
+	for _, b in bulbs do
+		local bulb = Build.ball(0.8, Color3.fromHex("#FFF6D8"), CFrame.new(b[1], b[2], b[3]), m, { name = "Bulb", material = Enum.Material.Neon, decor = true, castShadow = false })
+		firstBulb = firstBulb or bulb
+	end
+	if firstBulb then
+		Build.light(firstBulb, Color3.fromHex("#FFE9B0"), 14, 1.2)
+	end
+	m:PivotTo(cf * CFrame.new(0, 0.5, 0))
+	return m
+end
+
+-- WorldEntranceBillboard: a grey gate (two 2 x 14 x 2 posts and a crossbeam) with an
+-- 18 x 5 header board in the world's color, showing the name and a small icon.
+-- options.small = true builds the wooden side-zone sign (name only, like "Savanna").
+function Nature.WorldEntranceBillboard(cf: CFrame, options: any?)
+	options = options or {}
+	local name = options.name or "LAVA BIOME"
+	local color = options.color or Color3.fromHex("#C8501E")
+	local icon = options.icon or "🌋"
+	if options.small then
+		local m, root = Build.model("WorldSign", Vector3.new(5, 1, 1))
+		root.CFrame = CFrame.new(0, 0.5, 0)
+		for _, x in { -2, 2 } do
+			Build.brick(Vector3.new(0.6, 4, 0.6), Palette.WoodDark, CFrame.new(x, 2, 0), m, { name = "Post" })
+		end
+		local board = Build.brick(Vector3.new(5.4, 1.8, 0.4), Palette.WoodBrown:Lerp(Color3.new(0, 0, 0), 0.25), CFrame.new(0, 3.8, 0), m, { name = "Board" })
+		Build.surfaceText(board, Enum.NormalId.Front, name, Palette.White, { name = "Name" })
+		Build.surfaceText(board, Enum.NormalId.Back, name, Palette.White, { name = "NameBack" })
+		m:PivotTo(cf * CFrame.new(0, 0.5, 0))
+		return m
+	end
+	local m, root = Build.model("WorldEntranceBillboard", Vector3.new(20, 1, 2))
+	root.CFrame = CFrame.new(0, 0.5, 0)
+	local grey = Color3.fromHex("#8C8F99")
+	for _, x in { -9, 9 } do
+		Build.brick(Vector3.new(2.6, 1, 2.6), grey:Lerp(Color3.new(0, 0, 0), 0.2), CFrame.new(x, 0.5, 0), m, { name = "PostBase" })
+		Build.brick(Vector3.new(2, 14, 2), grey, CFrame.new(x, 7, 0), m, { name = "Post", studs = "all" })
+	end
+	Build.brick(Vector3.new(20, 1.5, 2), grey, CFrame.new(0, 14.75, 0), m, { name = "Crossbeam", studs = "top" })
+	local board = Build.brick(Vector3.new(18, 5, 0.6), color, CFrame.new(0, 11.5, -0.2), m, { name = "Header", studs = "top" })
+	Build.part(Vector3.new(18.6, 5.6, 0.4), Color3.fromHex("#3A2A1E"), CFrame.new(0, 11.5, 0.15), m, { name = "HeaderFrame" })
+	local text = string.upper(name) .. "  " .. icon
+	Build.surfaceText(board, Enum.NormalId.Front, text, Color3.fromHex("#FFE9B0"), { name = "Name", strokeColor = Color3.fromHex("#3A1A0A") })
+	Build.surfaceText(board, Enum.NormalId.Back, text, Color3.fromHex("#FFE9B0"), { name = "NameBack", strokeColor = Color3.fromHex("#3A1A0A") })
+	m:PivotTo(cf * CFrame.new(0, 0.5, 0))
+	return m
+end
+
+-- LaneMarker: options.kind = "centerLine" (white 1 x 0.1 x 16) or "sideStrip" (tan checker 6 x 0.5 x 16).
+function Nature.LaneMarker(cf: CFrame, options: any?)
+	options = options or {}
+	local kind = options.kind or "centerLine"
+	local len = options.length or 16
+	if kind == "sideStrip" then
+		local m = Build.checker(Vector3.new(6, 0.5, len), Palette.PathTan, Palette.PathTanDark, 4, CFrame.new(0, 0.25, 0), nil, { name = "SideStrip" })
+		m.Name = "LaneMarker"
+		m:PivotTo(cf * CFrame.new(0, 0.25, 0))
+		return m
+	end
+	local m, root = Build.model("LaneMarker", Vector3.new(1, 0.1, len))
+	root.CFrame = CFrame.new(0, 0.05, 0)
+	Build.part(Vector3.new(1, 0.1, len), Palette.White, CFrame.new(0, 0.05, 0), m, { name = "CenterLine", castShadow = false })
+	m:PivotTo(cf * CFrame.new(0, 0.05, 0))
+	return m
+end
+
+return Nature
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX00000006"><Properties><string name="Name">Pens</string><ProtectedString name="Source"><![CDATA[-- Pens (prompt 4, section 3): one PetPen per player, about 40 x 30 studs, no fixed slots or pads.
+-- Pets are placed anywhere on PenFloor and roam inside PenBounds (prompt 1, section 7.12).
+-- The gate gap (4 studs) is in the middle of the -Z side.
+
+local Build = require(script.Parent.Build)
+local Palette = require(script.Parent.Parent.Palette)
+
+local Pens = {}
+
+Pens.RarityColors = {
+	Common = Color3.fromHex("#B0B7C3"),
+	Uncommon = Color3.fromHex("#5BD15B"),
+	Rare = Color3.fromHex("#3C8DE0"),
+	Epic = Color3.fromHex("#9C5BD4"),
+	Legendary = Color3.fromHex("#F5A623"),
+	Mythic = Color3.fromHex("#FF4D6D"),
+	Secret = Color3.fromHex("#14161C"),
+	Divine = Color3.fromHex("#FFF27A"),
+	Celestial = Color3.fromHex("#7FE8FF"),
+	Eternal = Color3.fromHex("#FF7AE0"),
+	Cosmic = Color3.fromHex("#6C3BFF"),
+	Supreme = Color3.fromHex("#FF2B2B"),
+	Sovereign = Color3.fromHex("#FFD54A"),
+	Astral = Color3.fromHex("#FFFFFF"),
+}
+
+-- One straight fence segment from a to b (local XZ), in the blue picket or brown rail style.
+local function fenceSegment(parent: Instance, a: Vector3, b: Vector3, style: string, cornerA: boolean, cornerB: boolean)
+	local d = b - a
+	local len = d.Magnitude
+	if len < 0.5 then
+		return
+	end
+	local mid = CFrame.new((a + b) / 2) * CFrame.Angles(0, math.atan2(d.X, d.Z), 0)
+	if style == "blue" then
+		local color = Palette.FenceBlue
+		-- posts 0.8 x 4 x 0.8 every ~6 studs, corner posts 1 stud taller
+		local nPosts = math.max(1, math.floor(len / 6 + 0.5))
+		for i = 0, nPosts do
+			local z = -len / 2 + i * len / nPosts
+			local corner = (i == 0 and cornerA) or (i == nPosts and cornerB)
+			local h = corner and 5 or 4
+			Build.brick(Vector3.new(0.8, h, 0.8), color, mid * CFrame.new(0, h / 2, z), parent, { name = "Post", studs = "top" })
+		end
+		-- two rails 0.5 x 0.5
+		for _, y in { 1.0, 2.6 } do
+			Build.brick(Vector3.new(0.5, 0.5, len), color, mid * CFrame.new(0, y, 0), parent, { name = "Rail", studs = "top" })
+		end
+		-- pickets 0.6 x 3 x 0.3 every 1.2 studs (merged in pairs to stay under the part budget)
+		local n = math.floor(len / 2.4)
+		for i = 0, n - 1 do
+			local z = -len / 2 + 1.2 + i * 2.4
+			Build.brick(Vector3.new(0.3, 3, 0.6), color:Lerp(Color3.new(1, 1, 1), 0.08), mid * CFrame.new(0, 1.5, z), parent, { name = "Picket", studs = "top" })
+		end
+	else
+		local color = Palette.FenceBrown
+		local nPosts = math.max(1, math.floor(len / 5 + 0.5))
+		for i = 0, nPosts do
+			local z = -len / 2 + i * len / nPosts
+			local corner = (i == 0 and cornerA) or (i == nPosts and cornerB)
+			local h = corner and 5.5 or 4.5
+			Build.brick(Vector3.new(1, h, 1), color, mid * CFrame.new(0, h / 2, z), parent, { name = "Post", studs = "top" })
+		end
+		for _, y in { 1.6, 3.4 } do
+			Build.brick(Vector3.new(0.5, 0.7, len), color:Lerp(Color3.new(0, 0, 0), 0.08), mid * CFrame.new(0, y, 0), parent, { name = "Rail", studs = "top" })
+		end
+	end
+end
+
+-- PenSign: a blue studded signpost, board 5 x 3.5 with a paw pictogram, two posts.
+function Pens.PenSign(cf: CFrame, options: any?)
+	options = options or {}
+	local m, root = Build.model("PenSign", Vector3.new(5, 1, 1))
+	root.CFrame = CFrame.new(0, 0.5, 0)
+	for _, x in { -1.8, 1.8 } do
+		Build.brick(Vector3.new(0.6, 5, 0.6), Palette.FenceBlue:Lerp(Color3.new(0, 0, 0), 0.2), CFrame.new(x, 2.5, 0), m, { name = "Post" })
+	end
+	local board = Build.brick(Vector3.new(5, 3.5, 0.5), Palette.FenceBlue, CFrame.new(0, 5.5, 0), m, { name = "Board", studs = "top" })
+	Build.surfaceText(board, Enum.NormalId.Front, options.icon or "🐾", Palette.White, { name = "Pictogram" })
+	Build.surfaceText(board, Enum.NormalId.Back, options.icon or "🐾", Palette.White, { name = "PictogramBack" })
+	m:PivotTo(cf * CFrame.new(0, 0.5, 0))
+	return m
+end
+
+-- PetPen: options.fence = "blue" | "brown", options.owner = name for the sign,
+-- options.width / options.depth (default 40 x 30).
+function Pens.PetPen(cf: CFrame, options: any?)
+	options = options or {}
+	local W = options.width or 40
+	local D = options.depth or 30
+	local style = options.fence or "blue"
+	local m, root = Build.model("PetPen", Vector3.new(W, 1, D))
+	root.CFrame = CFrame.new(0, 0.5, 0)
+
+	-- visible floor patch (green checker), PenFloor (placement surface), PenBounds (region)
+	Build.checker(Vector3.new(W, 0.4, D), Palette.GrassLight:Lerp(Palette.GrassHighlight, 0.25), Palette.GrassLight, 5, CFrame.new(0, 0.2, 0), m, { name = "FloorPatch" })
+	local floor = Build.invisible("PenFloor", Vector3.new(W - 1, 0.2, D - 1), CFrame.new(0, 0.42, 0), m)
+	floor.CanQuery = true -- the client raycasts against it for the red placement circle
+	local bounds = Build.invisible("PenBounds", Vector3.new(W - 2, 12, D - 2), CFrame.new(0, 6.4, 0), m)
+	bounds.CanQuery = false
+
+	-- fence with one 4-stud gate gap in the middle of the -Z side
+	local fence = Instance.new("Model")
+	fence.Name = "Fence"
+	local hw, hd = W / 2, D / 2
+	local y = 0.4
+	fenceSegment(fence, Vector3.new(-hw, y, -hd), Vector3.new(-2, y, -hd), style, true, false)
+	fenceSegment(fence, Vector3.new(2, y, -hd), Vector3.new(hw, y, -hd), style, false, true)
+	fenceSegment(fence, Vector3.new(hw, y, -hd), Vector3.new(hw, y, hd), style, true, true)
+	fenceSegment(fence, Vector3.new(hw, y, hd), Vector3.new(-hw, y, hd), style, true, true)
+	fenceSegment(fence, Vector3.new(-hw, y, hd), Vector3.new(-hw, y, -hd), style, true, true)
+	fence.Parent = m
+
+	-- sign at the gate with the owner's name
+	local sign = Pens.PenSign(CFrame.new(-5, 0.4, -hd - 1.2) * CFrame.Angles(0, math.rad(180), 0))
+	sign.Parent = m
+	-- lihfolk-ignore: findfirstchild-chain (checked with `if board` right below)
+	local board = sign:FindFirstChild("Board") :: BasePart?
+	if board then
+		Build.billboard(board, { { name = "Owner", text = options.owner or "EMPTY PEN", color = Palette.White } }, { name = "OwnerTag", width = 10, height = 1.6, offset = Vector3.new(0, 2.8, 0) })
+	end
+
+	-- pets placed here are parented to this folder by the client roaming system
+	local pets = Instance.new("Folder")
+	pets.Name = "Pets"
+	pets.Parent = m
+
+	m:SetAttribute("Owner", options.ownerUserId or 0)
+	m:SetAttribute("Capacity", options.capacity or 4)
+	m:PivotTo(cf * CFrame.new(0, 0.5, 0))
+	return m
+end
+
+-- PlacementCircle: small red glowing ring (radius 1.5) shown under the cursor while a pet is held.
+function Pens.PlacementCircle(cf: CFrame, options: any?)
+	local m, root = Build.model("PlacementCircle", Vector3.new(3, 0.2, 3))
+	root.CFrame = CFrame.new(0, 0.1, 0)
+	local ring = Build.ring(1.5, 0.3, 0.12, Palette.PlacementRed, CFrame.new(0, 0.08, 0), m, { name = "Ring", neon = true, segments = 16 })
+	ring:SetAttribute("Pulse", true)
+	Build.cylinder(2.6, 0.04, Palette.PlacementRed, CFrame.new(0, 0.03, 0), m, { name = "Fill", decor = true, transparency = 0.75, castShadow = false })
+	Build.decorAll(m)
+	m:PivotTo(cf * CFrame.new(0, 0.1, 0))
+	return m
+end
+
+-- PetNameTag: BillboardGui with the pet name and variant words, colored by rarity.
+function Pens.petNameTag(adornee: BasePart, name: string, variantWords: string?, rarity: string?, height: number?)
+	local color = Pens.RarityColors[rarity or "Common"] or Color3.new(1, 1, 1)
+	local lines = {}
+	if variantWords and variantWords ~= "" then
+		table.insert(lines, { name = "Variant", text = variantWords, color = Palette.Gold, size = 0.4 })
+	end
+	table.insert(lines, { name = "PetName", text = name, color = Color3.new(1, 1, 1), size = 0.6 })
+	local gui = Build.billboard(adornee, lines, { name = "PetNameTag", width = 8, height = 2, offset = Vector3.new(0, (height or 4) / 2 + 1.5, 0), maxDistance = 60 })
+	local rarityStroke = gui:FindFirstChild("PetName", true)
+	if rarityStroke then
+		local stroke = rarityStroke:FindFirstChildOfClass("UIStroke")
+		if stroke then
+			stroke.Color = color:Lerp(Color3.new(0, 0, 0), 0.45)
+		end
+	end
+	return gui
+end
+
+function Pens.PetNameTag(cf: CFrame, options: any?)
+	options = options or {}
+	local m, root = Build.model("PetNameTag", Vector3.new(1, 1, 1))
+	root.CFrame = CFrame.new(0, 0.5, 0)
+	Pens.petNameTag(root, options.name or "Pet 1", options.variant or "GIANT GOLD", options.rarity or "Legendary", 1)
+	m:PivotTo(cf * CFrame.new(0, 0.5, 0))
+	return m
+end
+
+return Pens
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX00000007"><Properties><string name="Name">PracticeStation</string><ProtectedString name="Source"><![CDATA[-- GolfPracticeStation (prompt 4, section 1.5): the neon pink/black goal station in the middle
+-- of the plaza. About 36 wide x 30 deep x 24 high. The player stands on the mat at the front
+-- (+Z) and hits PracticeChests from the tee toward the goal at the back (-Z).
+--
+-- Layout front to back (round-hub photo): pink/white checker Mat, black lane strip,
+-- black pedestal with the red tee and the practice chest, then the goal with net and bullseye,
+-- with the black neon fence along both sides.
+
+local RunService = game:GetService("RunService")
+
+local Build = require(script.Parent.Build)
+local Golf = require(script.Parent.Golf)
+local Palette = require(script.Parent.Parent.Palette)
+
+local Station = {}
+
+-- Level looks (prompt 4: applyLevel). Breakpoints are tunable here.
+Station.LevelLooks = {
+	{ minLevel = 0, tier = 1, name = "Neon", strip = Palette.NeonMagenta, sparkles = false, flags = false, goldTrim = false, rainbow = false, beams = false },
+	{ minLevel = 10, tier = 2, name = "Sparkle", strip = Palette.NeonMagenta, sparkles = true, flags = true, goldTrim = false, rainbow = false, beams = false },
+	{ minLevel = 25, tier = 3, name = "Gold", strip = Palette.Gold, sparkles = true, flags = true, goldTrim = true, rainbow = false, beams = false },
+	{ minLevel = 50, tier = 4, name = "Rainbow", strip = Palette.NeonMagenta, sparkles = true, flags = true, goldTrim = true, rainbow = true, beams = true },
+}
+
+function Station.lookForLevel(level: number)
+	local best = Station.LevelLooks[1]
+	for _, look in Station.LevelLooks do
+		if level >= look.minLevel then
+			best = look
+		end
+	end
+	return best
+end
+
+local MAT_Z = 10 -- mat centre (front)
+local PEDESTAL_Z = 3
+local GOAL_Z = -9
+local PILLAR_X = 12
+local PILLAR_H = 22
+
+local function strip(p: BasePart)
+	p:SetAttribute("NeonStrip", true)
+	return p
+end
+
+function Station.GolfPracticeStation(cf: CFrame, options: any?)
+	options = options or {}
+	local m, root = Build.model("GolfPracticeStation", Vector3.new(36, 1, 30))
+	root.CFrame = CFrame.new(0, 0.5, 0)
+	local black = Palette.NearBlack
+	local neon = Palette.NeonMagenta
+
+	------------------------------------------------------------------ Mat + lane strip
+	local mat = Instance.new("Model")
+	mat.Name = "Mat"
+	Build.checker(Vector3.new(12, 0.4, 8), Palette.White, Palette.MatPink, 2, CFrame.new(0, 0.2, MAT_Z), mat, { name = "Tiles" })
+	-- glowing pink border
+	Build.neon(Vector3.new(12.6, 0.2, 0.3), Palette.MatPink, CFrame.new(0, 0.3, MAT_Z - 4.15), mat)
+	Build.neon(Vector3.new(12.6, 0.2, 0.3), Palette.MatPink, CFrame.new(0, 0.3, MAT_Z + 4.15), mat)
+	Build.neon(Vector3.new(0.3, 0.2, 8.6), Palette.MatPink, CFrame.new(-6.15, 0.3, MAT_Z), mat)
+	Build.neon(Vector3.new(0.3, 0.2, 8.6), Palette.MatPink, CFrame.new(6.15, 0.3, MAT_Z), mat)
+	mat.Parent = m
+
+	local laneLen = (MAT_Z - 4) - (GOAL_Z + 1)
+	local laneZ = (MAT_Z - 4 + GOAL_Z + 1) / 2
+	Build.brick(Vector3.new(6, 0.3, laneLen), black, CFrame.new(0, 0.15, laneZ), m, { name = "LaneStrip" })
+	for _, x in { -3.1, 3.1 } do
+		for i = 0, 1 do
+			local z = MAT_Z - 5.5 - i * (laneLen - 2)
+			Build.neon(Vector3.new(0.3, 0.2, 0.8), neon, CFrame.new(x, 0.35, z), m, { name = "EdgeLight" })
+		end
+	end
+
+	------------------------------------------------------------------ TeeSpot
+	local teeSpot = Instance.new("Model")
+	teeSpot.Name = "TeeSpot"
+	Build.brick(Vector3.new(5, 1.2, 5), black, CFrame.new(0, 0.6, PEDESTAL_Z), teeSpot, { name = "Pedestal", studs = "top" })
+	Build.ring(2.4, 0.35, 0.15, neon, CFrame.new(0, 1.25, PEDESTAL_Z), teeSpot, { name = "PedestalRing", neon = true, segments = 16 })
+	local tee = Golf.Tee(CFrame.new(0, 1.2, PEDESTAL_Z), { height = 1.6 })
+	tee.Parent = teeSpot
+	local teeTop = 1.2 + (tee:GetAttribute("TopY") or 1.6)
+	local chest = Golf.PracticeChest(CFrame.new(0, teeTop, PEDESTAL_Z))
+	chest.Name = "TeeChest"
+	chest.Parent = teeSpot
+	-- the player stands on the mat; stepping on this pad starts the practice
+	local pad = Build.invisible("PromptPart", Vector3.new(6, 1, 5), CFrame.new(0, 0.9, MAT_Z), teeSpot)
+	pad.CanTouch = true
+	Build.ring(2.6, 0.4, 0.12, neon, CFrame.new(0, 0.46, MAT_Z), teeSpot, { name = "StandRing", neon = true, segments = 20 })
+	Build.prompt(pad, "Practice", "Practice", m)
+	local addr = Instance.new("Attachment")
+	addr.Name = "AddressPoint" -- where the character stands, facing the goal
+	addr.CFrame = CFrame.new(-1.6, 0.5, -1.5) * CFrame.Angles(0, math.rad(90), 0)
+	addr.Parent = pad
+	teeSpot.Parent = m
+
+	------------------------------------------------------------------ Goal
+	local goal = Instance.new("Model")
+	goal.Name = "Goal"
+	for _, side in { -1, 1 } do
+		local x = side * PILLAR_X
+		Build.brick(Vector3.new(6, 1.5, 6), black, CFrame.new(x, 0.75, GOAL_Z), goal, { name = "PillarBase", studs = "topsides" })
+		Build.brick(Vector3.new(5, 1, 5), black, CFrame.new(x, 2, GOAL_Z), goal, { name = "PillarBase", studs = "topsides" })
+		Build.brick(Vector3.new(4, PILLAR_H, 4), black, CFrame.new(x, 2.5 + PILLAR_H / 2, GOAL_Z), goal, { name = "Pillar", studs = "all" })
+		-- inner strip (full height, 1 wide) and thinner outer strip
+		strip(Build.neon(Vector3.new(0.3, PILLAR_H - 2, 1), neon, CFrame.new(x - side * 2.1, 2.5 + PILLAR_H / 2, GOAL_Z), goal, { name = "InnerStrip" }))
+		strip(Build.neon(Vector3.new(0.3, PILLAR_H - 4, 0.5), neon, CFrame.new(x + side * 2.1, 2.5 + PILLAR_H / 2, GOAL_Z), goal, { name = "OuterStrip" }))
+		-- front strip too, so the pillars glow toward the player as in the photo
+		strip(Build.neon(Vector3.new(1.2, PILLAR_H - 3, 0.3), neon, CFrame.new(x, 2.5 + PILLAR_H / 2, GOAL_Z + 2.1), goal, { name = "FrontStrip" }))
+		local beamPart = Build.neon(Vector3.new(1.5, 40, 1.5), Palette.White, CFrame.new(x, 2.5 + PILLAR_H + 3 + 20, GOAL_Z), goal, { name = "LightBeam", transparency = 1 })
+		beamPart:SetAttribute("LevelFx", "beams")
+	end
+	local barY = 2.5 + PILLAR_H + 1.5
+	Build.brick(Vector3.new(28, 3, 3), black, CFrame.new(0, barY, GOAL_Z), goal, { name = "Crossbar", studs = "all" })
+	strip(Build.neon(Vector3.new(24, 0.3, 1), neon, CFrame.new(0, barY - 1.6, GOAL_Z), goal, { name = "BarStrip" }))
+	strip(Build.neon(Vector3.new(24, 0.6, 0.3), neon, CFrame.new(0, barY, GOAL_Z + 1.6), goal, { name = "BarFrontStrip" }))
+	goal.Parent = m
+
+	------------------------------------------------------------------ Net (tilted back 10 deg)
+	local net = Instance.new("Model")
+	net.Name = "Net"
+	local netW, netH = 2 * PILLAR_X - 4.2, PILLAR_H - 1.5
+	local netCenter = CFrame.new(0, 2.8 + netH / 2, GOAL_Z - 0.5) * CFrame.Angles(math.rad(-10), 0, 0)
+	Build.part(Vector3.new(netW, netH, 0.2), Color3.new(0, 0, 0), netCenter * CFrame.new(0, 0, 0.2), net, { name = "Backing", transparency = 0.55, decor = true, castShadow = false })
+	local cell = 1.5
+	local nx = math.floor(netW / cell)
+	local ny = math.floor(netH / cell)
+	for i = 0, nx do
+		local x = -netW / 2 + i * (netW / nx)
+		strip(Build.neon(Vector3.new(0.15, netH, 0.15), neon, netCenter * CFrame.new(x, 0, 0), net, { name = "GridV" }))
+	end
+	for j = 0, ny do
+		local y = -netH / 2 + j * (netH / ny)
+		strip(Build.neon(Vector3.new(netW, 0.15, 0.15), neon, netCenter * CFrame.new(0, y, 0), net, { name = "GridH" }))
+	end
+	local hit = Build.invisible("Hitbox", Vector3.new(netW, netH, 2), netCenter, net)
+	hit.CanTouch = true
+	hit.CanQuery = true
+	-- frame trim that turns gold on higher levels
+	for _, side in { -1, 1 } do
+		local t = Build.part(Vector3.new(0.4, netH, 0.4), black, netCenter * CFrame.new(side * netW / 2, 0, 0.1), net, { name = "NetFrame", decor = true })
+		t:SetAttribute("GoldTrim", true)
+	end
+	net.Parent = m
+
+	------------------------------------------------------------------ Bullseye (centred, upper half: the photo wins)
+	local bull = Instance.new("Model")
+	bull.Name = "Bullseye"
+	local bcf = netCenter * CFrame.new(0, 3.5, 0.35)
+	local rings = { { 6, Palette.BullseyeRed }, { 4.6, Palette.White }, { 3.2, Palette.BullseyeRed }, { 1.8, Palette.White }, { 0.8, Palette.BullseyeRed } }
+	for i, r in rings do
+		-- discs facing the player: cylinder axis along Z
+		Build.part(Vector3.new(0.2, r[1], r[1]), r[2], bcf * CFrame.new(0, 0, 0.06 * i) * CFrame.Angles(0, math.rad(90), 0), bull, { name = "Ring" .. i, shape = "Cylinder", decor = true })
+	end
+	Build.ring(3.3, 0.3, 0.3, Palette.White, bcf * CFrame.Angles(math.rad(90), 0, 0), bull, { name = "GlowRing", neon = true, segments = 20 })
+	local perfect = Build.invisible("PerfectZone", Vector3.new(6, 6, 2), bcf, bull)
+	perfect.CanTouch = true
+	perfect.CanQuery = true
+	bull.Parent = m
+
+	------------------------------------------------------------------ NeonFence along both sides + front corners
+	local fence = Instance.new("Model")
+	fence.Name = "NeonFence"
+	local function fenceRun(x0: number, z0: number, x1: number, z1: number)
+		local len = math.sqrt((x1 - x0) ^ 2 + (z1 - z0) ^ 2)
+		local mid = CFrame.new((x0 + x1) / 2, 0, (z0 + z1) / 2) * CFrame.Angles(0, math.atan2(x1 - x0, z1 - z0), 0)
+		local n = math.max(2, math.floor(len / 2.2))
+		for i = 0, n do
+			local z = -len / 2 + i * (len / n)
+			local isPost = (i == 0 or i == n or i % 4 == 0)
+			local h = isPost and 2.4 or 2
+			Build.brick(Vector3.new(isPost and 0.8 or 0.35, h, isPost and 0.8 or 0.35), black, mid * CFrame.new(0, h / 2, z), fence, { name = isPost and "Post" or "Bar" })
+		end
+		Build.brick(Vector3.new(0.5, 0.3, len), black, mid * CFrame.new(0, 0.6, 0), fence, { name = "Rail" })
+		strip(Build.neon(Vector3.new(0.5, 0.3, len), neon, mid * CFrame.new(0, 2.15, 0), fence, { name = "TopRail" }))
+	end
+	fenceRun(-10, 14, -10, GOAL_Z + 3.5) -- left side
+	fenceRun(10, 14, 10, GOAL_Z + 3.5) -- right side
+	fenceRun(-10, 14, -4, 14) -- front left
+	fenceRun(10, 14, 4, 14) -- front right
+	-- crystal spikes beside the goal
+	local crystals = { { -16, -13, 4, Palette.NeonMagenta }, { -17.5, -11, 2.5, Color3.fromHex("#9B5CFF") }, { -15, -15.5, 3, Palette.IceCyan }, { 16, -13, 5, Palette.IceCyan }, { 17.5, -11, 3, Palette.NeonMagenta }, { 15, -15.5, 2, Color3.fromHex("#9B5CFF") } }
+	for i, cr in crystals do
+		local h = cr[3]
+		Build.neon(Vector3.new(1, h, 1), cr[4], CFrame.new(cr[1], h / 2, cr[2]) * CFrame.Angles(math.rad((i % 2 == 0) and 8 or -8), math.rad(i * 25), math.rad((i % 3) * 6)), fence, { name = "Crystal", transparency = 0.15 })
+	end
+	fence.Parent = m
+
+	------------------------------------------------------------------ ClubRack and ChestStack (outside the fence, at the front)
+	local rack = Instance.new("Model")
+	rack.Name = "ClubRack"
+	local rcf = CFrame.new(14.5, 0, 10)
+	Build.brick(Vector3.new(2, 5, 6), black, rcf * CFrame.new(0, 2.5, 0), rack, { name = "Frame", studs = "top" })
+	Build.neon(Vector3.new(2.1, 0.25, 6.1), neon, rcf * CFrame.new(0, 5, 0), rack, { name = "Edge" })
+	Build.neon(Vector3.new(2.1, 5, 0.25), neon, rcf * CFrame.new(0, 2.5, -3), rack, { name = "Edge" })
+	Build.neon(Vector3.new(2.1, 5, 0.25), neon, rcf * CFrame.new(0, 2.5, 3), rack, { name = "Edge" })
+	for i, z in { -1.8, 0, 1.8 } do
+		local club = Golf.GolfClub(rcf * CFrame.new(-1.3, 6.4, z) * CFrame.Angles(0, 0, math.rad(-12)), { level = (i - 1) * 25, lite = true })
+		club.Parent = rack
+	end
+	Build.cylinder(1.2, 0.4, black, rcf * CFrame.new(-1.6, 0.2, -2.3), rack, { name = "BallHolder" })
+	Golf.GolfBall(rcf * CFrame.new(-1.6, 0.4, -2.3)).Parent = rack
+	rack.Parent = m
+
+	local stack = Instance.new("Model")
+	stack.Name = "ChestStack"
+	local scf = CFrame.new(-14.5, 0, 10)
+	Build.brick(Vector3.new(4.4, 0.5, 3.4), black, scf * CFrame.new(0, 0.25, 0), stack, { name = "Pallet" })
+	Build.neon(Vector3.new(4.5, 0.15, 3.5), neon, scf * CFrame.new(0, 0.55, 0), stack, { name = "PalletEdge" })
+	local chestH = 4.6 * 0.45
+	local spots = { { -1, 0.5 + 0, -0.8 }, { 1, 0.5, -0.8 }, { -1, 0.5, 0.8 }, { 1, 0.5, 0.8 }, { 0, 0.5 + chestH, -0.8 }, { 0, 0.5 + chestH, 0.8 } }
+	for i, sp in spots do
+		local pc = Golf.PracticeChest(scf * CFrame.new(sp[1], sp[2], sp[3]) * CFrame.Angles(0, math.rad((i * 37) % 20 - 10), 0), { lite = true })
+		pc.Parent = stack
+	end
+	stack.Parent = m
+
+	------------------------------------------------------------------ LevelBillboard
+	local board = Build.invisible("LevelBoard", Vector3.new(1, 1, 1), CFrame.new(0, barY + 5, GOAL_Z), m)
+	Build.billboard(board, {
+		{ name = "Level", text = "LEVEL 0", color = neon, size = 0.55 },
+		{ name = "Power", text = "+1 POWER / hit", color = Palette.White, size = 0.45 },
+	}, { name = "LevelBillboard", width = 16, height = 5, background = Color3.fromRGB(10, 6, 16), backgroundTransparency = 0.15, border = neon })
+
+	m:SetAttribute("PracticeLevel", 0)
+	Station.applyLevel(m, options.level or 0)
+	m:PivotTo(cf * CFrame.new(0, 0.5, 0))
+	return m
+end
+
+-- Updates the billboard text (level and +power per hit).
+function Station.setBillboard(model: Model, level: number, powerPerHit: number)
+	local board = model:FindFirstChild("LevelBoard")
+	-- lihfolk-ignore: findfirstchild-chain (guarded by `board and`, checked below)
+	local gui = board and board:FindFirstChild("LevelBillboard")
+	if not gui then
+		return
+	end
+	for _, l in gui:GetDescendants() do
+		if l:IsA("TextLabel") then
+			if l.Name == "Level" then
+				l.Text = "LEVEL " .. tostring(level)
+			elseif l.Name == "Power" then
+				l.Text = "+" .. tostring(powerPerHit) .. " POWER / hit"
+			end
+		end
+	end
+end
+
+-- applyLevel: higher levels get a visibly better station (prompt 4 level looks).
+function Station.applyLevel(model: Model, level: number)
+	local look = Station.lookForLevel(level)
+	model:SetAttribute("PracticeLevel", level)
+	model:SetAttribute("StationTier", look.tier)
+	local token = (model:GetAttribute("LevelToken") or 0) + 1
+	model:SetAttribute("LevelToken", token)
+
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			if d:GetAttribute("NeonStrip") then
+				d.Color = look.strip
+			end
+			if d:GetAttribute("GoldTrim") then
+				d.Color = look.goldTrim and Palette.Gold or Palette.NearBlack
+				d.Material = look.goldTrim and Enum.Material.Metal or Enum.Material.Plastic
+			end
+			if d:GetAttribute("LevelFx") == "beams" then
+				d.Transparency = look.beams and 0.6 or 1
+			end
+		end
+	end
+
+	-- level effects folder is rebuilt on every change
+	local old = model:FindFirstChild("LevelFx")
+	if old then
+		old:Destroy()
+	end
+	local fx = Instance.new("Folder")
+	fx.Name = "LevelFx"
+	fx.Parent = model
+	local base = (model.PrimaryPart :: BasePart).CFrame * CFrame.new(0, -0.5, 0)
+	if look.sparkles then
+		for _, side in { -1, 1 } do
+			local anchor = Build.invisible("SparkleAnchor", Vector3.new(4, PILLAR_H, 4), base * CFrame.new(side * PILLAR_X, 2.5 + PILLAR_H / 2, GOAL_Z), fx)
+			Build.particles(anchor, { name = "Sparkles", color = Color3.new(1, 1, 1), rate = 6, size = 0.5 })
+		end
+	end
+	if look.flags then
+		-- small red flags on the front fence posts
+		for _, x in { -10, 10, -4, 4 } do
+			local pole = Build.part(Vector3.new(0.2, 2.2, 0.2), Palette.White, base * CFrame.new(x, 3.4, 14), fx, { name = "FlagPole", decor = true })
+			Build.part(Vector3.new(1.4, 0.9, 0.08), Palette.BullseyeRed, pole.CFrame * CFrame.new(0.75, 0.6, 0), fx, { name = "Flag", decor = true })
+		end
+	end
+	-- golden club on the tee display
+	local rack = model:FindFirstChild("ClubRack")
+	if rack then
+		for _, d in rack:GetChildren() do
+			if d.Name == "GolfClub" then
+				local skin = Golf.clubSkin(level)
+				local head = d:FindFirstChild("Head") :: BasePart?
+				if head then
+					head.Color = skin.head
+				end
+			end
+		end
+	end
+	-- rainbow cycling neon strips (runs only in a live game)
+	if look.rainbow and RunService:IsRunning() then
+		task.spawn(function()
+			local strips = {}
+			for _, d in model:GetDescendants() do
+				if d:IsA("BasePart") and d:GetAttribute("NeonStrip") then
+					table.insert(strips, d)
+				end
+			end
+			while model.Parent and model:GetAttribute("LevelToken") == token do
+				local t = os.clock()
+				for i, p in strips do
+					p.Color = Color3.fromHSV((t * 0.15 + i * 0.01) % 1, 0.85, 1)
+				end
+				task.wait(0.1)
+			end
+		end)
+	end
+	Station.setBillboard(model, level, model:GetAttribute("PowerPerHit") or (1 + math.floor(level ^ 1.15)))
+end
+
+return Station
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX00000008"><Properties><string name="Name">Stalls</string><ProtectedString name="Source"><![CDATA[-- Shops and stalls (prompt 4, section 2). Both stalls come from one builder, stall(config).
+-- Size 12 wide x 10 deep x 14 high, four tan studded posts, a slanted studded awning with
+-- 2-stud stripes and a scalloped front edge, a tan brick counter, a back wall and low side rails.
+-- The stall faces -Z (the counter and the floor marker are on the -Z side).
+
+local Build = require(script.Parent.Build)
+local Golf = require(script.Parent.Golf)
+local Characters = require(script.Parent.Characters)
+local Palette = require(script.Parent.Parent.Palette)
+
+local Stalls = {}
+
+function Stalls.stall(config: any): (Model, BasePart)
+	local m, root = Build.model(config.name, Vector3.new(12, 1, 10))
+	root.CFrame = CFrame.new(0, 0.5, 0)
+	local tan = Palette.TanBrick
+	local tanDark = tan:Lerp(Color3.new(0, 0, 0), 0.12)
+
+	-- floor slab
+	Build.brick(Vector3.new(12, 0.6, 10), tanDark, CFrame.new(0, 0.3, 0), m, { name = "Floor" })
+	-- four posts 1.5 x 11 x 1.5
+	for _, x in { -5.25, 5.25 } do
+		for _, z in { -4.25, 4.25 } do
+			Build.brick(Vector3.new(1.5, 10.4, 1.5), tan, CFrame.new(x, 0.6 + 5.2, z), m, { name = "Post", studs = "all" })
+		end
+	end
+	-- back wall and low side rails
+	Build.brick(Vector3.new(9, 7, 1), tan, CFrame.new(0, 0.6 + 3.5, 4.25), m, { name = "BackWall", studs = "all" })
+	for _, x in { -5.25, 5.25 } do
+		Build.brick(Vector3.new(1, 3, 7), tanDark, CFrame.new(x, 0.6 + 1.5, 0), m, { name = "SideRail", studs = "all" })
+	end
+	-- front counter 10 x 3.5 x 2.5 with a darker top board
+	Build.brick(Vector3.new(10, 3.5, 2.5), tan, CFrame.new(0, 0.6 + 1.75, -3.6), m, { name = "Counter", studs = "all" })
+	Build.brick(Vector3.new(10.6, 0.4, 3), tanDark, CFrame.new(0, 0.6 + 3.7, -3.6), m, { name = "CounterTop" })
+
+	-- slanted awning 14 x 12, front lower, 2-stud stripes
+	local awning = Instance.new("Model")
+	awning.Name = "Awning"
+	local slope = math.rad(14)
+	local acf = CFrame.new(0, 12.2, -0.4) * CFrame.Angles(-slope, 0, 0)
+	for i = 0, 6 do
+		local x = -7 + 1 + i * 2
+		local color = (i % 2 == 0) and config.stripe or Palette.White
+		Build.brick(Vector3.new(2, 0.6, 12), color, acf * CFrame.new(x, 0, 0), awning, { name = "Stripe", studs = "top" })
+		-- scalloped valance hanging from the front edge
+		Build.brick(Vector3.new(2, 1.1, 0.5), color, acf * CFrame.new(x, -0.7, -5.9), awning, { name = "Valance", studs = "front" })
+		Build.part(Vector3.new(1.4, 0.5, 0.5), color, acf * CFrame.new(x, -1.45, -5.9), awning, { name = "Scallop" })
+	end
+	awning.Parent = m
+
+	-- prompt pad in front of the counter
+	local pad = Build.invisible("PromptPart", Vector3.new(6, 4, 4), CFrame.new(0, 2, -7.5), m)
+	pad.CanTouch = true
+	Build.prompt(pad, config.action, config.actionText, m)
+	return m, root
+end
+
+local function floatingText(m: Model, text: string, color: Color3, y: number, width: number, height: number, stroke: Color3?)
+	local anchor = Build.invisible("TextAnchor", Vector3.new(1, 1, 1), CFrame.new(0, y, 0), m)
+	local gui = Build.billboard(anchor, { { name = "Title", text = text, color = color, stroke = stroke or Color3.fromRGB(60, 20, 40), strokeThickness = 4 } }, { name = "Title", width = width, height = height })
+	anchor:SetAttribute("Bob", 0.4) -- gentle bob, played by the client ambient animator
+	return gui
+end
+
+-- SellStall: red/white stripes, a noob on the counter, a red dashed circle, a big pink SELL.
+function Stalls.SellStall(cf: CFrame, options: any?)
+	local m = Stalls.stall({ name = "SellStall", stripe = Palette.StallRed, action = "Sell", actionText = "Sell" })
+	local noob = Characters.NoobNpc(CFrame.new(0, 0.6 + 3.9, -3.6) * CFrame.Angles(0, math.rad(180), 0), { scale = 0.55 })
+	noob.Parent = m
+	-- red dashed circle on the ground in front (radius 4)
+	Build.ring(4, 0.45, 0.08, Palette.StallRed, CFrame.new(0, 0.06, -9), m, { name = "DashedCircle", segments = 20, gap = 0.45 })
+	floatingText(m, "SELL", Palette.SellPink, 17, 12, 6)
+	m:PivotTo(cf * CFrame.new(0, 0.5, 0))
+	return m
+end
+
+-- TreasureChestShop: blue/white stripes, a glowing cyan pad, three display chests.
+function Stalls.TreasureChestShop(cf: CFrame, options: any?)
+	local m = Stalls.stall({ name = "TreasureChestShop", stripe = Palette.StallBlue, action = "OpenChestShop", actionText = "Shop" })
+	-- cyan pad (radius 4, Neon, transparency 0.3, slow pulse played by the client)
+	local pad = Build.cylinder(8, 0.3, Palette.IceCyan, CFrame.new(0, 0.15, -9), m, { name = "ShopPad", material = Enum.Material.Neon, transparency = 0.3, decor = true, castShadow = false })
+	pad:SetAttribute("Pulse", true)
+	Build.ring(4.1, 0.35, 0.35, Palette.White, CFrame.new(0, 0.2, -9), m, { name = "PadRim", neon = true, segments = 20, transparency = 0.2 })
+	-- three small pedestals with display chests (skins 1 to 3), slowly rotating
+	for i, x in { -3.2, 0, 3.2 } do
+		Build.brick(Vector3.new(1.6, 0.5, 1.6), Palette.TanBrick:Lerp(Color3.new(1, 1, 1), 0.2), CFrame.new(x, 0.6 + 4.15, -3.6), m, { name = "Pedestal" })
+		local chest = Golf.GolfTreasureChest(CFrame.new(x, 0.6 + 4.4, -3.6), { tier = i, scale = 0.32, lite = true })
+		chest.Name = "DisplayChest" .. i
+		chest:SetAttribute("Spin", 30) -- degrees per second, client ambient animator
+		chest.Parent = m
+	end
+	floatingText(m, "TREASURE CHEST SHOP", Palette.ShopTextBlue, 17, 18, 5, Palette.Navy)
+	m:PivotTo(cf * CFrame.new(0, 0.5, 0))
+	return m
+end
+
+return Stalls
+]]></ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX00000009"><Properties><string name="Name">WorldKits</string><ProtectedString name="Source"><![CDATA[-- World prop kits (prompt 4, section 7): worldKit(name) returns a list of
+-- { name = string, build = function(cframe, seed) -> Model, weight = number } for the lane builder
+-- to scatter. Same blocky, studded style everywhere; sizes in studs.
+
+local Build = require(script.Parent.Build)
+local Nature = require(script.Parent.Nature)
+local Golf = require(script.Parent.Golf)
+local Palette = require(script.Parent.Parent.Palette)
+
+local Kits = {}
+
+local function c(h: string): Color3
+	return Color3.fromHex(h)
+end
+
+local function prop(name: string): (Model, BasePart)
+	local m, root = Build.model(name, Vector3.new(1, 1, 1))
+	root.CFrame = CFrame.new(0, 0.5, 0)
+	return m, root
+end
+
+local function finish(m: Model, cf: CFrame): Model
+	m:PivotTo(cf * CFrame.new(0, 0.5, 0))
+	return m
+end
+
+-- Adds a light to the first visible part of a prop (if it has one).
+local function lightOn(m: Model, color: Color3, range: number, brightness: number)
+	for _, d in m:GetChildren() do
+		if d:IsA("BasePart") and d.Name ~= "Root" then
+			Build.light(d, color, range, brightness)
+			return
+		end
+	end
+end
+
+local B = Build.brick
+local P = Build.part
+local CY = Build.cylinder
+
+----------------------------------------------------------------------------------------
+-- Shared prop shapes
+----------------------------------------------------------------------------------------
+local function arch(name: string, width: number, height: number, thick: number, color: Color3, mat: Enum.Material?, transparency: number?)
+	local m = prop(name)
+	local blocks = 9
+	local r = width / 2
+	for i = 0, blocks do
+		local a = math.pi * i / blocks
+		local x = math.cos(a) * r
+		local y = math.sin(a) * (height - thick)
+		local cf = CFrame.new(x, y + thick / 2, 0) * CFrame.Angles(0, 0, a - math.pi / 2)
+		B(Vector3.new(thick, thick * 1.3, thick), color, cf, m, { name = "ArchBlock", material = mat, transparency = transparency, studs = "top" })
+	end
+	-- legs down to the ground
+	for _, x in { -r, r } do
+		B(Vector3.new(thick, thick, thick), color, CFrame.new(x, thick / 2, 0), m, { name = "ArchFoot", material = mat, transparency = transparency })
+	end
+	return m
+end
+
+local function pine(name: string, height: number, snowy: boolean, seed: number)
+	local m = prop(name)
+	local tiers = 4
+	B(Vector3.new(1.6, height * 0.25, 1.6), Palette.Trunk, CFrame.new(0, height * 0.125, 0), m, { name = "Trunk" })
+	local y = height * 0.2
+	for i = 0, tiers - 1 do
+		local w = 9 - i * 2
+		local h = height * 0.2
+		B(Vector3.new(w, h, w), (i % 2 == 0) and c("#1F6B3A") or c("#2A8048"), CFrame.new(0, y + h / 2, 0) * CFrame.Angles(0, math.rad(i * 45), 0), m, { name = "Tier", studs = "topsides" })
+		if snowy then
+			B(Vector3.new(w + 0.2, 0.5, w + 0.2), Palette.Snow, CFrame.new(0, y + h + 0.25, 0) * CFrame.Angles(0, math.rad(i * 45), 0), m, { name = "Snow", studs = "top" })
+		end
+		y += h * 0.85
+	end
+	B(Vector3.new(1, 1.5, 1), snowy and Palette.Snow or c("#2A8048"), CFrame.new(0, y + 0.75, 0), m, { name = "Tip" })
+	local _ = seed
+	return m
+end
+
+local function crystal(parent: Instance, cf: CFrame, h: number, color: Color3, neon: boolean?)
+	local opts = { name = "Crystal", material = neon and Enum.Material.Neon or Enum.Material.Glass, transparency = neon and 0.1 or 0.2, decor = true }
+	P(Vector3.new(h * 0.32, h, h * 0.32), color, cf * CFrame.new(0, h / 2, 0), parent, opts)
+	P(Vector3.new(h * 0.22, h * 0.22, h * 0.22), color:Lerp(Color3.new(1, 1, 1), 0.3), cf * CFrame.new(0, h + h * 0.05, 0) * CFrame.Angles(math.rad(45), 0, math.rad(45)), parent, opts)
+end
+
+local function crystalCluster(name: string, colors: { Color3 }, seed: number, neon: boolean?, scale: number?)
+	local m = prop(name)
+	local rng = Build.rng(seed)
+	local s = scale or 1
+	for i = 1, 5 do
+		local h = rng:NextNumber(2, 6) * s
+		crystal(m, CFrame.new(rng:NextNumber(-1.5, 1.5) * s, 0, rng:NextNumber(-1.5, 1.5) * s) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), rng:NextNumber(0, 6), rng:NextNumber(-0.3, 0.3)), h, colors[(i - 1) % #colors + 1], neon)
+	end
+	return m
+end
+
+local function stripedCylinder(parent: Instance, cf: CFrame, d: number, h: number, a: Color3, b: Color3, band: number)
+	local n = math.max(1, math.floor(h / band))
+	for i = 0, n - 1 do
+		CY(d, h / n, (i % 2 == 0) and a or b, cf * CFrame.new(0, (i + 0.5) * h / n, 0), parent, { name = "Stripe" })
+	end
+end
+
+local function radiationSign(parent: Instance, cf: CFrame, size: number)
+	local sign = B(Vector3.new(size, size, 0.3), c("#FFD400"), cf, parent, { name = "RadiationSign" })
+	Build.surfaceText(sign, Enum.NormalId.Front, "☢", Palette.Black, { name = "Symbol", stroke = false })
+	Build.surfaceText(sign, Enum.NormalId.Back, "☢", Palette.Black, { name = "SymbolBack", stroke = false })
+	return sign
+end
+
+local function hazardBar(parent: Instance, cf: CFrame, len: number, thick: number)
+	local n = math.max(2, math.floor(len / 2))
+	for i = 0, n - 1 do
+		B(Vector3.new(len / n, thick, thick), (i % 2 == 0) and c("#FFD400") or Palette.Black, cf * CFrame.new(-len / 2 + (i + 0.5) * len / n, 0, 0), parent, { name = "Hazard" })
+	end
+end
+
+----------------------------------------------------------------------------------------
+-- Savanna
+----------------------------------------------------------------------------------------
+local function acacia(cf: CFrame, seed: number)
+	local m = prop("AcaciaTree")
+	local rng = Build.rng(seed)
+	local lean = math.rad(rng:NextNumber(-10, 10))
+	B(Vector3.new(1.6, 9, 1.6), c("#6B4226"), CFrame.new(0, 4.5, 0) * CFrame.Angles(0, 0, lean), m, { name = "Trunk", studs = "sides" })
+	B(Vector3.new(1, 4, 1), c("#6B4226"), CFrame.new(1.6, 9, 0) * CFrame.Angles(0, 0, math.rad(-40)), m, { name = "Branch" })
+	B(Vector3.new(12, 1.6, 10), c("#7DA83A"), CFrame.new(0.5, 11.5, 0), m, { name = "Canopy", studs = "topsides" })
+	B(Vector3.new(8, 1.4, 7), c("#93C04A"), CFrame.new(rng:NextNumber(-1, 2), 13, rng:NextNumber(-1, 1)), m, { name = "Canopy", studs = "topsides" })
+	B(Vector3.new(5, 1, 4), c("#6E9832"), CFrame.new(-4, 10.6, 2), m, { name = "Canopy", studs = "top" })
+	return finish(m, cf)
+end
+
+local function grassTufts(cf: CFrame, seed: number, color: Color3?)
+	local m = prop("GrassTufts")
+	local rng = Build.rng(seed)
+	for _ = 1, 6 do
+		local h = rng:NextNumber(0.8, 1.8)
+		P(Vector3.new(0.3, h, 0.3), color or c("#5BBE3A"), CFrame.new(rng:NextNumber(-1.5, 1.5), h / 2, rng:NextNumber(-1.5, 1.5)) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), 0, rng:NextNumber(-0.3, 0.3)), m, { name = "Blade", decor = true })
+	end
+	return finish(m, cf)
+end
+
+local function flowers(cf: CFrame, seed: number)
+	local m = prop("WhiteFlowers")
+	local rng = Build.rng(seed)
+	for _ = 1, 5 do
+		local x, z = rng:NextNumber(-1.5, 1.5), rng:NextNumber(-1.5, 1.5)
+		P(Vector3.new(0.2, 1, 0.2), c("#4E9A2E"), CFrame.new(x, 0.5, z), m, { name = "Stem", decor = true })
+		P(Vector3.new(0.6, 0.3, 0.6), Palette.White, CFrame.new(x, 1.1, z), m, { name = "Petals", decor = true })
+		P(Vector3.new(0.25, 0.32, 0.25), c("#FFD83D"), CFrame.new(x, 1.12, z), m, { name = "Center", decor = true })
+	end
+	return finish(m, cf)
+end
+
+----------------------------------------------------------------------------------------
+-- Ocean
+----------------------------------------------------------------------------------------
+local function seaweed(cf: CFrame, seed: number)
+	local m = prop("Seaweed")
+	local rng = Build.rng(seed)
+	for s = 1, 3 do
+		local x, z = rng:NextNumber(-1.2, 1.2), rng:NextNumber(-1.2, 1.2)
+		local h = rng:NextNumber(6, 10)
+		local segs = math.floor(h / 1.5)
+		for i = 0, segs - 1 do
+			local off = math.sin(i * 0.9 + s) * 0.35
+			B(Vector3.new(0.6, 1.5, 0.6), (i % 2 == 0) and c("#2E9E5B") or c("#3BB86B"), CFrame.new(x + off, 0.75 + i * 1.5, z), m, { name = "Weed", decor = true, studs = false })
+		end
+	end
+	return finish(m, cf)
+end
+
+local function coral(cf: CFrame, seed: number)
+	local m = prop("CoralBlock")
+	local rng = Build.rng(seed)
+	local color = (seed % 2 == 0) and c("#FF6FAE") or c("#FF9A3C")
+	B(Vector3.new(3, 1.5, 3), color:Lerp(Color3.new(0, 0, 0), 0.15), CFrame.new(0, 0.75, 0), m, { name = "Base" })
+	for _ = 1, 4 do
+		local h = rng:NextNumber(1.5, 4)
+		B(Vector3.new(0.9, h, 0.9), color, CFrame.new(rng:NextNumber(-1, 1), 1.5 + h / 2, rng:NextNumber(-1, 1)) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), 0, rng:NextNumber(-0.3, 0.3)), m, { name = "Branch" })
+	end
+	return finish(m, cf)
+end
+
+local function shells(cf: CFrame, seed: number)
+	local m = prop("Shells")
+	local rng = Build.rng(seed)
+	for _ = 1, 3 do
+		local x, z = rng:NextNumber(-1.5, 1.5), rng:NextNumber(-1.5, 1.5)
+		P(Vector3.new(1, 0.5, 1), c("#FFE1C8"), CFrame.new(x, 0.25, z) * CFrame.Angles(0, rng:NextNumber(0, 6), 0), m, { name = "Shell", shape = "Wedge" })
+		P(Vector3.new(0.6, 0.3, 0.6), c("#FFB89A"), CFrame.new(x, 0.55, z), m, { name = "ShellTop", decor = true })
+	end
+	return finish(m, cf)
+end
+
+local function smallChest(cf: CFrame, seed: number)
+	local m = Golf.GolfTreasureChest(cf, { tier = 1 + seed % 3, scale = 0.5, lite = true })
+	m.Name = "SmallChest"
+	return m
+end
+
+----------------------------------------------------------------------------------------
+-- Desert / Volcano
+----------------------------------------------------------------------------------------
+local function cactus(cf: CFrame, seed: number)
+	local m = prop("Cactus")
+	local g = c("#3E9A3A")
+	B(Vector3.new(1.6, 8, 1.6), g, CFrame.new(0, 4, 0), m, { name = "Trunk", studs = "all" })
+	for _, side in { -1, 1 } do
+		local y = (side < 0) and 3.5 or 5
+		B(Vector3.new(1.6, 1.2, 1.2), g, CFrame.new(side * 1.5, y, 0), m, { name = "ArmOut" })
+		B(Vector3.new(1.2, 2.6, 1.2), g, CFrame.new(side * 2.1, y + 1.7, 0), m, { name = "ArmUp", studs = "top" })
+	end
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function sandBlocks(cf: CFrame, seed: number)
+	local m = prop("SandBlocks")
+	local rng = Build.rng(seed)
+	for i = 1, 3 do
+		local s = rng:NextNumber(2, 3.5)
+		B(Vector3.new(s, s * 0.7, s), (i % 2 == 0) and c("#E8C877") or c("#D9B25E"), CFrame.new(rng:NextNumber(-2, 2), s * 0.35, rng:NextNumber(-2, 2)) * CFrame.Angles(0, rng:NextNumber(0, 1), 0), m, { name = "Sand" })
+	end
+	return finish(m, cf)
+end
+
+local function pyramid(cf: CFrame, seed: number)
+	local m = prop("Pyramid")
+	local steps = 9
+	for i = 0, steps - 1 do
+		local w = 26 - i * 2.8
+		B(Vector3.new(w, 2, w), (i % 2 == 0) and c("#E3C27A") or c("#D4AE62"), CFrame.new(0, 1 + i * 2, 0), m, { name = "Step", studs = "topsides" })
+	end
+	B(Vector3.new(2, 1, 2), Palette.Gold, CFrame.new(0, steps * 2 + 0.5, 0), m, { name = "Cap", material = Enum.Material.Metal })
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function bones(cf: CFrame, seed: number)
+	local m = prop("Bones")
+	local rng = Build.rng(seed)
+	for _ = 1, 3 do
+		local a = rng:NextNumber(0, 6)
+		local base = CFrame.new(rng:NextNumber(-1, 1), 0.25, rng:NextNumber(-1, 1)) * CFrame.Angles(0, a, 0)
+		P(Vector3.new(2.4, 0.35, 0.35), c("#F1EBDD"), base, m, { name = "Bone", decor = true })
+		for _, x in { -1.2, 1.2 } do
+			P(Vector3.new(0.5, 0.5, 0.7), c("#F1EBDD"), base * CFrame.new(x, 0, 0), m, { name = "BoneEnd", decor = true })
+		end
+	end
+	return finish(m, cf)
+end
+
+local function blackRocks(cf: CFrame, seed: number)
+	return Nature.RockCluster(cf, { seed = seed, color = c("#2B2B30"), colorDark = c("#1A1A1F"), scale = 1.4 })
+end
+
+local function lavaChannel(cf: CFrame, seed: number)
+	local m = prop("LavaChannel")
+	B(Vector3.new(7, 0.8, 16), c("#1A1A1F"), CFrame.new(0, 0.4, 0), m, { name = "Rock" })
+	Build.neon(Vector3.new(4, 0.3, 16.2), c("#FF7A1A"), CFrame.new(0, 0.85, 0), m, { name = "Lava" })
+	Build.light(Build.invisible("LavaLight", Vector3.new(1, 1, 1), CFrame.new(0, 2, 0), m), c("#FF7A1A"), 16, 1.5)
+	local _ = seed
+	return finish(m, cf)
+end
+
+----------------------------------------------------------------------------------------
+-- Hell
+----------------------------------------------------------------------------------------
+local function obelisk(cf: CFrame, seed: number)
+	local m = prop("Obelisk")
+	local black = c("#111114")
+	B(Vector3.new(4, 1, 4), black, CFrame.new(0, 0.5, 0), m, { name = "Base" })
+	B(Vector3.new(2.6, 8, 2.6), black, CFrame.new(0, 5, 0), m, { name = "Shaft", studs = "sides" })
+	B(Vector3.new(1.6, 2.4, 1.6), black, CFrame.new(0, 10.2, 0), m, { name = "Upper" })
+	P(Vector3.new(1, 1.6, 1), black, CFrame.new(0, 12.2, 0) * CFrame.Angles(0, math.rad(45), 0), m, { name = "Spike" })
+	-- spikes sticking out
+	for i = 0, 3 do
+		local a = i * math.pi / 2
+		P(Vector3.new(0.5, 0.5, 2), black, CFrame.new(0, 7, 0) * CFrame.Angles(0, a, 0) * CFrame.new(0, 0, -1.8) * CFrame.Angles(math.rad(-25), 0, 0), m, { name = "SideSpike" })
+	end
+	Build.neon(Vector3.new(0.3, 6, 2.7), c("#FF4A1A"), CFrame.new(0, 5, 0), m, { name = "Crack" })
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function torch(cf: CFrame, seed: number)
+	local m = prop("Torch")
+	B(Vector3.new(0.8, 5, 0.8), c("#4A2E1C"), CFrame.new(0, 2.5, 0), m, { name = "Post" })
+	B(Vector3.new(1.6, 0.8, 1.6), Palette.Black, CFrame.new(0, 5.2, 0), m, { name = "Bowl" })
+	-- stepped flame: wide base, narrow tip, small glow core
+	Build.neon(Vector3.new(1.2, 0.8, 1.2), c("#FF7A1A"), CFrame.new(0, 5.9, 0), m, { name = "Flame" })
+	Build.neon(Vector3.new(0.8, 0.8, 0.8), c("#FFB02E"), CFrame.new(0, 6.6, 0), m, { name = "Flame" })
+	Build.neon(Vector3.new(0.4, 0.6, 0.4), c("#FFE27A"), CFrame.new(0, 7.2, 0), m, { name = "Flame" })
+	local anchor = Build.invisible("FireAnchor", Vector3.new(1, 1, 1), CFrame.new(0, 6.2, 0), m)
+	local fire = Instance.new("Fire")
+	fire.Size = 3
+	fire.Heat = 6
+	fire.Color = c("#FF7A1A")
+	fire.SecondaryColor = c("#FFD23A")
+	fire.Parent = anchor
+	Build.light(anchor, c("#FF8A2A"), 14, 1.6)
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function redPillar(cf: CFrame, seed: number)
+	local m = prop("RedWrappedPillar")
+	B(Vector3.new(2.6, 10, 2.6), c("#2A1A1A"), CFrame.new(0, 5, 0), m, { name = "Pillar", studs = "sides" })
+	for i = 0, 3 do
+		P(Vector3.new(2.8, 0.7, 2.8), c("#C81E1E"), CFrame.new(0, 1.5 + i * 2.4, 0) * CFrame.Angles(0, 0, math.rad(12)), m, { name = "Wrap", decor = true })
+	end
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function tombstone(cf: CFrame, seed: number, color: Color3?)
+	local m = prop("Tombstone")
+	local col = color or c("#8C8F99")
+	B(Vector3.new(2.6, 3.2, 0.8), col, CFrame.new(0, 1.6, 0), m, { name = "Stone" })
+	B(Vector3.new(1.8, 0.8, 0.8), col, CFrame.new(0, 3.6, 0), m, { name = "Top" })
+	B(Vector3.new(3.2, 0.4, 1.6), col:Lerp(Color3.new(0, 0, 0), 0.2), CFrame.new(0, 0.2, -0.3), m, { name = "Base" })
+	P(Vector3.new(0.3, 1.4, 0.1), col:Lerp(Color3.new(0, 0, 0), 0.4), CFrame.new(0, 2.2, -0.42), m, { name = "Cross", decor = true })
+	P(Vector3.new(1, 0.3, 0.1), col:Lerp(Color3.new(0, 0, 0), 0.4), CFrame.new(0, 2.5, -0.42), m, { name = "Cross", decor = true })
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function deadTree(cf: CFrame, seed: number)
+	local m = prop("DeadTree")
+	local rng = Build.rng(seed)
+	local col = c("#2B211C")
+	B(Vector3.new(1.2, 7, 1.2), col, CFrame.new(0, 3.5, 0), m, { name = "Trunk" })
+	for i = 1, 4 do
+		local y = 3 + i * 1.1
+		local side = (i % 2 == 0) and 1 or -1
+		B(Vector3.new(0.6, rng:NextNumber(2, 3.5), 0.6), col, CFrame.new(side * 1, y, rng:NextNumber(-0.5, 0.5)) * CFrame.Angles(0, 0, math.rad(-40 * side)), m, { name = "Branch" })
+	end
+	return finish(m, cf)
+end
+
+local function marbleColumn(cf: CFrame, seed: number)
+	local m = prop("MarbleColumn")
+	local w = c("#F3F1EA")
+	B(Vector3.new(3, 1, 3), w, CFrame.new(0, 0.5, 0), m, { name = "Base" })
+	CY(2.2, 8, w, CFrame.new(0, 5, 0), m, { name = "Shaft" })
+	B(Vector3.new(3, 1, 3), w, CFrame.new(0, 9.5, 0), m, { name = "Capital" })
+	local _ = seed
+	return finish(m, cf)
+end
+
+----------------------------------------------------------------------------------------
+-- Mythical Paradise / Shadow Realm
+----------------------------------------------------------------------------------------
+local function crystalTree(cf: CFrame, seed: number)
+	local m = prop("CrystalTree")
+	local rng = Build.rng(seed)
+	B(Vector3.new(1.4, 6, 1.4), c("#E8E8FF"), CFrame.new(0, 3, 0), m, { name = "Trunk" })
+	local cols = { c("#5CB8FF"), c("#FF7AD9"), c("#9B7CFF") }
+	for i = 1, 6 do
+		local s = rng:NextNumber(2, 3.5)
+		P(Vector3.new(s, s, s), cols[(i - 1) % 3 + 1], CFrame.new(rng:NextNumber(-2.5, 2.5), 6 + rng:NextNumber(0, 4), rng:NextNumber(-2.5, 2.5)) * CFrame.Angles(rng:NextNumber(0, 1), rng:NextNumber(0, 1), 0), m, { name = "Crystal", material = Enum.Material.Glass, transparency = 0.15 })
+	end
+	lightOn(m, c("#9BD8FF"), 12, 1)
+	return finish(m, cf)
+end
+
+local function floatingCrystal(cf: CFrame, seed: number)
+	local m = prop("FloatingCrystal")
+	local col = (seed % 2 == 0) and c("#7AE8FF") or c("#FF8AE6")
+	local core = P(Vector3.new(1.6, 3.2, 1.6), col, CFrame.new(0, 6, 0) * CFrame.Angles(0, math.rad(45), 0), m, { name = "Crystal", material = Enum.Material.Neon, decor = true, transparency = 0.1 })
+	P(Vector3.new(1.1, 1.1, 1.1), col, CFrame.new(0, 7.9, 0) * CFrame.Angles(math.rad(45), 0, math.rad(45)), m, { name = "Tip", material = Enum.Material.Neon, decor = true })
+	P(Vector3.new(1.1, 1.1, 1.1), col, CFrame.new(0, 4.1, 0) * CFrame.Angles(math.rad(45), 0, math.rad(45)), m, { name = "Tip", material = Enum.Material.Neon, decor = true })
+	Build.light(core, col, 12, 1.2)
+	m:SetAttribute("Bob", 0.8)
+	m:SetAttribute("Spin", 20)
+	return finish(m, cf)
+end
+
+local function mushroom(cf: CFrame, seed: number)
+	local m = prop("GlowingMushroom")
+	local col = (seed % 2 == 0) and c("#B15CFF") or c("#3FE0FF")
+	B(Vector3.new(1.2, 3, 1.2), c("#F2EEDD"), CFrame.new(0, 1.5, 0), m, { name = "Stem" })
+	B(Vector3.new(4, 1.2, 4), col, CFrame.new(0, 3.5, 0), m, { name = "Cap", studs = "top" })
+	B(Vector3.new(2.6, 0.8, 2.6), col, CFrame.new(0, 4.5, 0), m, { name = "CapTop" })
+	for _, p in { { 1.2, 4.2, -1.2 }, { -1.3, 3.9, 0.8 }, { 0.4, 4.95, 0.6 } } do
+		Build.neon(Vector3.new(0.6, 0.3, 0.6), Palette.White, CFrame.new(p[1], p[2], p[3]), m, { name = "Spot" })
+	end
+	return finish(m, cf)
+end
+
+local function icicleFringe(cf: CFrame, seed: number)
+	local m = prop("IcicleFringe")
+	local rng = Build.rng(seed)
+	B(Vector3.new(12, 1, 2), Palette.Snow, CFrame.new(0, 6, 0), m, { name = "Ledge", studs = "top" })
+	for i = 0, 10 do
+		local h = rng:NextNumber(0.8, 2.6)
+		P(Vector3.new(0.6, h, 0.6), c("#CFF6FF"), CFrame.new(-5.5 + i * 1.1, 5.5 - h / 2, -0.5), m, { name = "Icicle", material = Enum.Material.Ice, decor = true, transparency = 0.1 })
+	end
+	return finish(m, cf)
+end
+
+local function ghostSpire(cf: CFrame, seed: number)
+	local m = prop("GhostSpire")
+	local rng = Build.rng(seed)
+	local col = c("#EAF2FF")
+	local y = 0
+	for i = 0, 5 do
+		local w = 3.2 - i * 0.45
+		local h = 2.6
+		P(Vector3.new(w, h, w), col, CFrame.new(rng:NextNumber(-0.2, 0.2), y + h / 2, 0) * CFrame.Angles(0, math.rad(i * 20), 0), m, { name = "Spire", material = Enum.Material.Glass, transparency = 0.25 })
+		y += h - 0.3
+	end
+	lightOn(m, col, 10, 0.8)
+	return finish(m, cf)
+end
+
+local function pylon(cf: CFrame, seed: number)
+	local m = prop("PowerPylon")
+	local steel = c("#5E6670")
+	local H = 16
+	for _, x in { -2, 2 } do
+		for _, z in { -2, 2 } do
+			B(Vector3.new(0.5, H, 0.5), steel, CFrame.new(x * 0.7, H / 2, z * 0.7) * CFrame.Angles(math.rad(-z * 1.5), 0, math.rad(x * 1.5)), m, { name = "Leg", studs = false })
+		end
+	end
+	for i = 1, 4 do
+		local y = i * (H / 5)
+		local w = 3.2 - i * 0.35
+		for _, rot in { 0, 90 } do
+			B(Vector3.new(w, 0.3, 0.3), steel, CFrame.new(0, y, 0) * CFrame.Angles(0, math.rad(rot), 0) * CFrame.new(0, 0, w / 2 - 0.15), m, { name = "Brace", studs = false })
+		end
+	end
+	for _, y in { H - 2, H - 0.5 } do
+		B(Vector3.new(10, 0.5, 0.5), steel, CFrame.new(0, y, 0), m, { name = "Arm", studs = false })
+	end
+	for _, x in { -4.6, 4.6 } do
+		P(Vector3.new(0.15, 14, 0.15), Palette.Black, CFrame.new(x, H - 2.5, -7) * CFrame.Angles(math.rad(80), 0, 0), m, { name = "Cable", decor = true })
+	end
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function fogPatch(cf: CFrame, seed: number)
+	local m = prop("FogPatch")
+	local anchor = Build.invisible("FogAnchor", Vector3.new(14, 1, 14), CFrame.new(0, 0.5, 0), m)
+	Build.particles(anchor, { name = "Fog", texture = "rbxasset://textures/particles/smoke_main.dds", color = c("#B8C4E0"), size = 6, rate = 3, lifeMin = 5, lifeMax = 8, speedMin = 0.2, speedMax = 0.6, spread = 90, transparency = 0.75, lightEmission = 0 })
+	local _ = seed
+	return finish(m, cf)
+end
+
+----------------------------------------------------------------------------------------
+-- Harvest Fields / Phantom Harbor
+----------------------------------------------------------------------------------------
+local function cornstalks(cf: CFrame, seed: number)
+	local m = prop("Cornstalks")
+	local rng = Build.rng(seed)
+	for i = 1, 7 do
+		local x, z = rng:NextNumber(-2.5, 2.5), rng:NextNumber(-2.5, 2.5)
+		local h = rng:NextNumber(4.5, 6.5)
+		P(Vector3.new(0.4, h, 0.4), c("#D8B46A"), CFrame.new(x, h / 2, z), m, { name = "Stalk" })
+		P(Vector3.new(1.6, 0.2, 0.5), c("#C9A257"), CFrame.new(x + 0.6, h * 0.6, z) * CFrame.Angles(0, 0, math.rad(-25)), m, { name = "Leaf", decor = true })
+		if i % 2 == 0 then
+			P(Vector3.new(0.5, 1.1, 0.5), c("#E8C24A"), CFrame.new(x - 0.35, h * 0.7, z), m, { name = "Cob", decor = true })
+		end
+	end
+	return finish(m, cf)
+end
+
+local function scarecrow(cf: CFrame, seed: number)
+	local m = prop("Scarecrow")
+	B(Vector3.new(0.6, 7, 0.6), c("#6B4226"), CFrame.new(0, 3.5, 0), m, { name = "Pole" })
+	B(Vector3.new(6, 0.5, 0.5), c("#6B4226"), CFrame.new(0, 5.2, 0), m, { name = "Cross" })
+	B(Vector3.new(2.6, 2.6, 1.2), c("#7A4A9E"), CFrame.new(0, 4.6, 0), m, { name = "Shirt" })
+	for _, x in { -2, 2 } do
+		B(Vector3.new(1.6, 0.9, 0.9), c("#7A4A9E"), CFrame.new(x, 5.2, 0), m, { name = "Sleeve" })
+		P(Vector3.new(0.6, 0.8, 0.3), c("#E8C24A"), CFrame.new(x * 1.45, 5, 0), m, { name = "Straw", decor = true })
+	end
+	B(Vector3.new(1.8, 1.8, 1.8), c("#F08A24"), CFrame.new(0, 6.8, 0), m, { name = "PumpkinHead" })
+	for _, x in { -0.45, 0.45 } do
+		Build.neon(Vector3.new(0.4, 0.4, 0.1), c("#FFD23A"), CFrame.new(x, 7, -0.92), m, { name = "Eye" })
+	end
+	B(Vector3.new(2.6, 0.3, 2.6), c("#5A3A1E"), CFrame.new(0, 7.8, 0), m, { name = "HatBrim" })
+	B(Vector3.new(1.4, 1.2, 1.4), c("#5A3A1E"), CFrame.new(0, 8.5, 0), m, { name = "Hat" })
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function hayBale(cf: CFrame, seed: number)
+	local m = prop("HayBale")
+	B(Vector3.new(4, 2.4, 2.6), c("#E8C24A"), CFrame.new(0, 1.2, 0), m, { name = "Hay", studs = "topsides" })
+	for _, x in { -1.1, 1.1 } do
+		P(Vector3.new(0.25, 2.45, 2.65), c("#9E7A2A"), CFrame.new(x, 1.2, 0), m, { name = "Band", decor = true })
+	end
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function shortFence(cf: CFrame, seed: number)
+	local m = prop("ShortFence")
+	for _, x in { -4, 0, 4 } do
+		B(Vector3.new(0.8, 3, 0.8), Palette.FenceBrown, CFrame.new(x, 1.5, 0), m, { name = "Post" })
+	end
+	for _, y in { 1, 2.2 } do
+		B(Vector3.new(8.4, 0.5, 0.4), Palette.FenceBrown:Lerp(Color3.new(0, 0, 0), 0.1), CFrame.new(0, y, 0), m, { name = "Rail" })
+	end
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function dockCrane(cf: CFrame, seed: number)
+	local m = prop("DockCrane")
+	local col = c("#C9503A")
+	B(Vector3.new(5, 1, 5), Palette.Black, CFrame.new(0, 0.5, 0), m, { name = "Base" })
+	B(Vector3.new(2, 18, 2), col, CFrame.new(0, 10, 0), m, { name = "Tower", studs = "sides" })
+	B(Vector3.new(3, 2.4, 3), c("#E8E2D0"), CFrame.new(0, 19.6, 0), m, { name = "Cab" })
+	B(Vector3.new(16, 1, 1.2), col, CFrame.new(-6, 20.6, 0), m, { name = "Boom" })
+	P(Vector3.new(0.15, 7, 0.15), Palette.Black, CFrame.new(-13, 17, 0), m, { name = "Cable", decor = true })
+	B(Vector3.new(1.2, 1.2, 1.2), c("#FFD400"), CFrame.new(-13, 13, 0), m, { name = "Hook" })
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function mast(cf: CFrame, seed: number)
+	local m = prop("Mast")
+	local wood = c("#5E3A24")
+	CY(1, 18, wood, CFrame.new(0, 9, 0), m, { name = "Mast" })
+	for _, y in { 8, 13, 16.5 } do
+		B(Vector3.new(8 - y * 0.25, 0.5, 0.5), wood, CFrame.new(0, y, 0), m, { name = "Yard" })
+	end
+	-- rigging lines
+	for _, side in { -1, 1 } do
+		P(Vector3.new(0.1, 18.5, 0.1), c("#D9D2C0"), CFrame.new(side * 2.5, 9, 0) * CFrame.Angles(0, 0, math.rad(side * 8)), m, { name = "Rigging", decor = true })
+	end
+	P(Vector3.new(5, 4, 0.1), c("#E8E2D0"), CFrame.new(0, 10.5, 0.3), m, { name = "Sail", decor = true, transparency = 0.2 })
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function container(cf: CFrame, seed: number)
+	local m = prop("Container")
+	local cols = { c("#C9D6E0"), c("#E0D3C0"), c("#B8C9D9") }
+	local col = cols[seed % #cols + 1]
+	B(Vector3.new(8, 4, 4), col, CFrame.new(0, 2, 0), m, { name = "Box", studs = "top" })
+	for i = 0, 6 do
+		P(Vector3.new(0.25, 4.05, 4.05), col:Lerp(Color3.new(0, 0, 0), 0.15), CFrame.new(-3.6 + i * 1.2, 2, 0), m, { name = "Rib", decor = true })
+	end
+	return finish(m, cf)
+end
+
+local function ghostTree(cf: CFrame, seed: number)
+	local m = Nature.VoxelTree(cf, { seed = seed, leaf = c("#BFF8FF"), leafLight = c("#E6FCFF") })
+	m.Name = "GhostTree"
+	for _, p in m:GetDescendants() do
+		if p:IsA("BasePart") and p.Name == "Leaves" then
+			p.Material = Enum.Material.Neon
+			p.Transparency = 0.35
+		elseif p:IsA("BasePart") and p.Name == "Trunk" then
+			p.Color = c("#3A4A5A")
+		end
+	end
+	return m
+end
+
+local function hazardGantry(cf: CFrame, seed: number)
+	local m = prop("HazardGantry")
+	for _, x in { -11, 11 } do
+		B(Vector3.new(1.6, 14, 1.6), Palette.Black, CFrame.new(x, 7, 0), m, { name = "Leg" })
+		hazardBar(m, CFrame.new(x, 7, -0.85) * CFrame.Angles(0, 0, math.rad(90)), 14, 0.3)
+	end
+	hazardBar(m, CFrame.new(0, 14.6, 0), 24, 1.4)
+	radiationSign(m, CFrame.new(0, 12, -0.4), 4)
+	local _ = seed
+	return finish(m, cf)
+end
+
+----------------------------------------------------------------------------------------
+-- Nuclear Wasteland
+----------------------------------------------------------------------------------------
+local function skyscraper(cf: CFrame, seed: number)
+	local m = prop("Skyscraper")
+	local rng = Build.rng(seed)
+	local h = rng:NextInteger(18, 34)
+	local body = c("#3A4656")
+	B(Vector3.new(8, h, 8), body, CFrame.new(0, h / 2, 0), m, { name = "Tower", studs = "top" })
+	B(Vector3.new(6, 2, 6), body:Lerp(Color3.new(0, 0, 0), 0.2), CFrame.new(0, h + 1, 0), m, { name = "Roof" })
+	-- green lit windows on the front and one side (a few rows, merged per row)
+	for row = 0, math.floor((h - 4) / 3) do
+		local y = 3 + row * 3
+		for _, f in { { CFrame.new(0, y, -4.05), Vector3.new(6.4, 1, 0.1) }, { CFrame.new(4.05, y, 0), Vector3.new(0.1, 1, 6.4) } } do
+			if rng:NextNumber() > 0.25 then
+				Build.neon(f[2], c("#7CFF6B"), f[1], m, { name = "Windows", transparency = 0.2 })
+			end
+		end
+	end
+	return finish(m, cf)
+end
+
+local function clockTower(cf: CFrame, seed: number)
+	local m = prop("ClockTower")
+	local stone = c("#4A5262")
+	B(Vector3.new(7, 20, 7), stone, CFrame.new(0, 10, 0), m, { name = "Tower", studs = "top" })
+	B(Vector3.new(8, 1, 8), stone:Lerp(Color3.new(0, 0, 0), 0.2), CFrame.new(0, 20.5, 0), m, { name = "Ledge" })
+	B(Vector3.new(5, 3.5, 5), stone, CFrame.new(0, 22.75, 0), m, { name = "Spire" })
+	local face = P(Vector3.new(0.3, 5, 5), c("#F3F1EA"), CFrame.new(0, 16, -3.6) * CFrame.Angles(0, math.rad(90), 0), m, { name = "ClockFace", shape = "Cylinder" })
+	local _ = face
+	P(Vector3.new(0.3, 2, 0.1), Palette.Black, CFrame.new(0, 16.8, -3.8), m, { name = "Hand", decor = true })
+	P(Vector3.new(1.5, 0.3, 0.1), Palette.Black, CFrame.new(0.6, 16, -3.8), m, { name = "Hand", decor = true })
+	radiationSign(m, CFrame.new(0, 9, -3.7), 3)
+	local _2 = seed
+	return finish(m, cf)
+end
+
+local function overpass(cf: CFrame, seed: number)
+	local m = prop("OverpassBridge")
+	local concrete = c("#7A8090")
+	for _, x in { -10, 10 } do
+		B(Vector3.new(2.5, 12, 2.5), concrete, CFrame.new(x, 6, 0), m, { name = "Pillar" })
+	end
+	B(Vector3.new(26, 1.5, 8), concrete, CFrame.new(0, 12.75, 0), m, { name = "Deck", studs = "top" })
+	for _, z in { -3.8, 3.8 } do
+		B(Vector3.new(26, 1, 0.4), c("#C9CED6"), CFrame.new(0, 14, z), m, { name = "Rail" })
+	end
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function rustyCar(cf: CFrame, seed: number)
+	local m = prop("RustyCar")
+	local yellow = c("#C9A227")
+	B(Vector3.new(4, 1.6, 8), yellow, CFrame.new(0, 1.6, 0), m, { name = "Body", studs = "top" })
+	B(Vector3.new(3.6, 1.4, 4), yellow:Lerp(c("#8A4A1E"), 0.3), CFrame.new(0, 3.1, 0.5), m, { name = "Cabin" })
+	P(Vector3.new(3.4, 1, 0.1), c("#2A3440"), CFrame.new(0, 3.2, -1.55), m, { name = "Windshield", decor = true })
+	for _, x in { -2, 2 } do
+		for _, z in { -2.6, 2.6 } do
+			P(Vector3.new(0.8, 1.8, 1.8), Palette.Black, CFrame.new(x, 0.9, z), m, { name = "Wheel", shape = "Cylinder" })
+		end
+	end
+	P(Vector3.new(1.6, 0.8, 0.1), c("#8A4A1E"), CFrame.new(1, 1.6, -4.05), m, { name = "Rust", decor = true })
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function hazardBarrel(cf: CFrame, seed: number)
+	local m = prop("HazardBarrel")
+	CY(2.4, 3.4, c("#FFD400"), CFrame.new(0, 1.7, 0), m, { name = "Barrel" })
+	for _, y in { 0.6, 2.8 } do
+		CY(2.5, 0.35, Palette.Black, CFrame.new(0, y, 0), m, { name = "Band" })
+	end
+	radiationSign(m, CFrame.new(0, 1.7, -1.25), 1.2)
+	Build.neon(Vector3.new(1.6, 0.1, 1.6), c("#7CFF6B"), CFrame.new(0, 3.45, 0), m, { name = "Ooze" })
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function greenCrystal(cf: CFrame, seed: number)
+	local m = crystalCluster("NeonCrystal", { c("#5CFF5C"), c("#A8FF3E") }, seed, true, 1)
+	lightOn(m, c("#7CFF6B"), 14, 1.2)
+	return finish(m, cf)
+end
+
+local function glowPipe(cf: CFrame, seed: number)
+	local m = prop("GlowPipe")
+	P(Vector3.new(16, 1.6, 1.6), c("#5CFF5C"), CFrame.new(0, 1.6, 0), m, { name = "Pipe", shape = "Cylinder", material = Enum.Material.Neon, transparency = 0.1 })
+	for _, x in { -6, 0, 6 } do
+		B(Vector3.new(0.8, 2.6, 2.2), c("#3A4656"), CFrame.new(x, 1.3, 0), m, { name = "Bracket" })
+	end
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function coolingFactory(cf: CFrame, seed: number)
+	local m = prop("CoolingTowerFactory")
+	B(Vector3.new(18, 8, 10), c("#4A5262"), CFrame.new(0, 4, 0), m, { name = "Factory", studs = "top" })
+	B(Vector3.new(2, 10, 2), c("#3A4040"), CFrame.new(6, 13, 2), m, { name = "Chimney" })
+	for _, x in { -14, -24 } do
+		local layers = { { 10, 3 }, { 9, 3 }, { 8, 3 }, { 8.4, 3 }, { 9, 2 } }
+		local y = 0
+		for _, l in layers do
+			CY(l[1], l[2], c("#B8BCC6"), CFrame.new(x, y + l[2] / 2, 0), m, { name = "CoolingTower" })
+			y += l[2]
+		end
+		radiationSign(m, CFrame.new(x, 6, -4.6), 2.5)
+	end
+	local _ = seed
+	return finish(m, cf)
+end
+
+----------------------------------------------------------------------------------------
+-- Cursed Carnival
+----------------------------------------------------------------------------------------
+local function bigTop(cf: CFrame, seed: number)
+	local m = prop("BigTopTent")
+	local red, white = c("#D83A3A"), Palette.White
+	-- striped wall: alternating vertical panels around a circle
+	local n = 12
+	for i = 0, n - 1 do
+		local a = (i + 0.5) / n * math.pi * 2
+		B(Vector3.new(4.4, 7, 0.6), (i % 2 == 0) and red or white, CFrame.new(0, 3.5, 0) * CFrame.Angles(0, a, 0) * CFrame.new(0, 0, -8), m, { name = "Wall", studs = false })
+	end
+	-- stepped cone roof
+	local y = 7
+	for i, d in { 17, 13, 9, 5 } do
+		CY(d, 2, (i % 2 == 0) and white or red, CFrame.new(0, y + 1, 0), m, { name = "Roof" })
+		y += 2
+	end
+	B(Vector3.new(0.4, 3, 0.4), Palette.Black, CFrame.new(0, y + 1.5, 0), m, { name = "FlagPole" })
+	P(Vector3.new(1.8, 1.1, 0.1), c("#FFD400"), CFrame.new(0.9, y + 2.4, 0), m, { name = "Flag", decor = true })
+	-- entrance
+	B(Vector3.new(4, 5, 0.2), c("#2A1A30"), CFrame.new(0, 2.5, -8.3), m, { name = "Entrance" })
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function ferrisWheel(cf: CFrame, seed: number)
+	local m = prop("FerrisWheel")
+	local R = 12
+	local hub = CFrame.new(0, R + 3, 0)
+	local rim = c("#E8E2F5")
+	for _, z in { -0.8, 0.8 } do
+		Build.ring(R, 0.6, 0.6, rim, hub * CFrame.new(0, 0, z) * CFrame.Angles(math.rad(90), 0, 0), m, { name = "Rim", segments = 20 })
+	end
+	for i = 0, 7 do
+		local a = i / 8 * math.pi * 2
+		P(Vector3.new(0.4, R, 0.4), c("#B9A8E0"), hub * CFrame.Angles(0, 0, a) * CFrame.new(0, R / 2, 0), m, { name = "Spoke", decor = true })
+		local gpos = hub * CFrame.Angles(0, 0, a) * CFrame.new(0, R, 0)
+		B(Vector3.new(2.2, 1.8, 2.2), (i % 2 == 0) and c("#FF6FAE") or c("#7AE8FF"), CFrame.new(gpos.Position - Vector3.new(0, 1.4, 0)), m, { name = "Gondola" })
+	end
+	CY(2, 2.4, Palette.Gold, hub * CFrame.Angles(0, 0, math.rad(90)) * CFrame.Angles(0, 0, 0), m, { name = "Hub" })
+	for _, side in { -1, 1 } do
+		B(Vector3.new(1, R + 4, 1), c("#5A4A70"), CFrame.new(side * 4, (R + 3) / 2, -2) * CFrame.Angles(0, 0, math.rad(side * 16)), m, { name = "Support" })
+		B(Vector3.new(1, R + 4, 1), c("#5A4A70"), CFrame.new(side * 4, (R + 3) / 2, 2) * CFrame.Angles(0, 0, math.rad(side * 16)), m, { name = "Support" })
+	end
+	m:SetAttribute("Spin", 0) -- rotating wheel is optional; the client can spin "Rim"/"Spoke"
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function drum(cf: CFrame, seed: number)
+	local m = prop("Drum")
+	CY(3.2, 2.4, c("#C81E1E"), CFrame.new(0, 1.2, 0), m, { name = "Shell" })
+	CY(3.3, 0.3, Palette.Gold, CFrame.new(0, 0.15, 0), m, { name = "Rim" })
+	CY(3.3, 0.3, Palette.Gold, CFrame.new(0, 2.25, 0), m, { name = "Rim" })
+	CY(3.1, 0.1, c("#F3F1EA"), CFrame.new(0, 2.42, 0), m, { name = "Skin" })
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function whiteCart(cf: CFrame, seed: number)
+	local m = prop("WhiteCart")
+	B(Vector3.new(4, 2.4, 3), Palette.White, CFrame.new(0, 2, 0), m, { name = "Cart", studs = "top" })
+	B(Vector3.new(4.4, 0.4, 3.4), c("#C81E1E"), CFrame.new(0, 3.4, 0), m, { name = "Trim" })
+	for _, x in { -1.6, 1.6 } do
+		P(Vector3.new(0.5, 1.6, 1.6), Palette.Black, CFrame.new(x, 0.8, -1.6), m, { name = "Wheel", shape = "Cylinder" })
+		P(Vector3.new(0.5, 1.6, 1.6), Palette.Black, CFrame.new(x, 0.8, 1.6), m, { name = "Wheel", shape = "Cylinder" })
+	end
+	B(Vector3.new(0.3, 3, 0.3), Palette.White, CFrame.new(0, 5, 0), m, { name = "Pole" })
+	B(Vector3.new(4.6, 0.4, 3.6), c("#7A4A9E"), CFrame.new(0, 6.6, 0), m, { name = "Canopy", studs = "top" })
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function faceGate(cf: CFrame, seed: number)
+	local m = prop("FaceGate")
+	local face = c("#F0E6D2")
+	B(Vector3.new(30, 22, 4), face, CFrame.new(0, 11, 0), m, { name = "Face", studs = "top" })
+	-- mouth opening = the gate (dark), eyes glow
+	B(Vector3.new(14, 10, 4.2), c("#1A0F22"), CFrame.new(0, 5, 0), m, { name = "Mouth" })
+	for _, x in { -6.5, 6.5 } do
+		B(Vector3.new(5, 4, 0.4), Palette.Black, CFrame.new(x, 15, -2.1), m, { name = "EyeSocket" })
+		Build.neon(Vector3.new(2, 2, 0.2), c("#FF3BD6"), CFrame.new(x, 15, -2.35), m, { name = "Eye" })
+	end
+	for i = 0, 5 do
+		B(Vector3.new(2, 1.6, 0.6), Palette.White, CFrame.new(-6 + i * 2.4, 9.2, -2.2), m, { name = "Tooth" })
+	end
+	B(Vector3.new(32, 2, 5), c("#7A4A9E"), CFrame.new(0, 23, 0), m, { name = "Hat" })
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function bunting(cf: CFrame, seed: number)
+	local m = prop("FlagBunting")
+	local len = 20
+	P(Vector3.new(len, 0.12, 0.12), Palette.Black, CFrame.new(0, 8, 0), m, { name = "Rope", decor = true })
+	local cols = { c("#FF3B3B"), c("#FFD400"), c("#3C8DE0"), c("#5BD15B"), c("#B15CFF") }
+	for i = 0, 9 do
+		local x = -len / 2 + 1 + i * 2
+		P(Vector3.new(0.1, 1.4, 1.4), cols[i % #cols + 1], CFrame.new(x, 7.2, 0) * CFrame.Angles(0, math.rad(90), math.rad(180)), m, { name = "Pennant", shape = "Wedge", decor = true })
+	end
+	for _, x in { -len / 2, len / 2 } do
+		B(Vector3.new(0.5, 8.5, 0.5), c("#5A4A70"), CFrame.new(x, 4.25, 0), m, { name = "Pole" })
+	end
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function victorian(cf: CFrame, seed: number)
+	local m = prop("VictorianBuilding")
+	local rng = Build.rng(seed)
+	local h = rng:NextInteger(14, 20)
+	local white, purple = c("#F0ECF5"), c("#6B3FA0")
+	B(Vector3.new(10, h, 8), white, CFrame.new(0, h / 2, 0), m, { name = "Body", studs = "top" })
+	for row = 0, math.floor((h - 4) / 4) do
+		for _, x in { -2.8, 2.8 } do
+			B(Vector3.new(2, 2.4, 0.4), purple, CFrame.new(x, 3 + row * 4, -4.1), m, { name = "Window" })
+			Build.neon(Vector3.new(1.4, 1.8, 0.1), c("#FFE08A"), CFrame.new(x, 3 + row * 4, -4.35), m, { name = "Light" })
+		end
+	end
+	-- stepped roof and a tower cap
+	B(Vector3.new(11, 1.5, 9), purple, CFrame.new(0, h + 0.75, 0), m, { name = "Roof", studs = "top" })
+	B(Vector3.new(7, 1.5, 6), purple, CFrame.new(0, h + 2.25, 0), m, { name = "Roof", studs = "top" })
+	B(Vector3.new(3, 4, 3), white, CFrame.new(3, h + 3, -1.5), m, { name = "Turret" })
+	B(Vector3.new(3.6, 1.2, 3.6), purple, CFrame.new(3, h + 5.6, -1.5), m, { name = "TurretCap" })
+	return finish(m, cf)
+end
+
+----------------------------------------------------------------------------------------
+-- Starfall Heights / Frozen
+----------------------------------------------------------------------------------------
+local function floatingIsland(cf: CFrame, seed: number)
+	local m = prop("FloatingIsland")
+	local rng = Build.rng(seed)
+	local y = 10
+	B(Vector3.new(12, 1.5, 12), c("#5A3FA0"), CFrame.new(0, y, 0), m, { name = "Top", studs = "top" })
+	B(Vector3.new(12.2, 0.6, 12.2), c("#8FE48D"), CFrame.new(0, y + 1, 0), m, { name = "Grass", studs = "top" })
+	for i, w in { 10, 7, 4 } do
+		B(Vector3.new(w, 2.5, w), c("#3E2A70"):Lerp(Color3.new(0, 0, 0), i * 0.08), CFrame.new(rng:NextNumber(-0.6, 0.6), y - 0.75 - i * 2.5 + 1.25, rng:NextNumber(-0.6, 0.6)), m, { name = "Rock", studs = "sides" })
+	end
+	m:SetAttribute("Bob", 1.2)
+	return finish(m, cf)
+end
+
+local function starPillar(cf: CFrame, seed: number)
+	local m = prop("StarPillar")
+	B(Vector3.new(3, 12, 3), c("#2A1F5A"), CFrame.new(0, 6, 0), m, { name = "Pillar", studs = "sides" })
+	local star = Build.invisible("StarAnchor", Vector3.new(1, 1, 1), CFrame.new(0, 14, 0), m)
+	Build.billboard(star, { { name = "Star", text = "★", color = c("#FFE27A"), stroke = c("#7A5A00") } }, { name = "StarGlyph", width = 5, height = 5 })
+	Build.light(star, c("#FFE27A"), 16, 1.5)
+	Build.particles(star, { name = "Twinkle", color = c("#FFF3B0"), rate = 6, size = 0.6 })
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function fallingStars(cf: CFrame, seed: number)
+	local m = prop("FallingStars")
+	local anchor = Build.invisible("SkyAnchor", Vector3.new(30, 1, 30), CFrame.new(0, 40, 0), m)
+	Build.particles(anchor, { name = "FallingStars", color = c("#FFF3B0"), rate = 3, size = 0.8, lifeMin = 2, lifeMax = 3, speedMin = 18, speedMax = 26, spread = 15, acceleration = Vector3.new(-6, -10, 0) })
+	local _ = seed
+	return finish(m, cf)
+end
+
+local function snowDrift(cf: CFrame, seed: number)
+	local m = prop("SnowDrift")
+	local rng = Build.rng(seed)
+	for _ = 1, 3 do
+		local s = rng:NextNumber(2, 4)
+		B(Vector3.new(s * 1.5, s * 0.5, s), Palette.Snow, CFrame.new(rng:NextNumber(-1.5, 1.5), s * 0.25, rng:NextNumber(-1.5, 1.5)), m, { name = "Snow", studs = "top" })
+	end
+	return finish(m, cf)
+end
+
+local function frozenTree(cf: CFrame, seed: number)
+	local m = Nature.VoxelTree(cf, { seed = seed, variant = "snowy", leaf = c("#9FD8F0"), leafLight = c("#C9F0FF") })
+	m.Name = "FrozenTree"
+	for _, p in m:GetDescendants() do
+		if p:IsA("BasePart") and p.Name == "Leaves" then
+			p.Material = Enum.Material.Ice
+		end
+	end
+	return m
+end
+
+----------------------------------------------------------------------------------------
+-- The kits
+----------------------------------------------------------------------------------------
+local function wrap(fn)
+	return function(cf: CFrame, seed: number?)
+		return fn(cf, seed or 1)
+	end
+end
+
+Kits.Kits = {
+	Savanna = {
+		{ name = "AcaciaTree", build = wrap(acacia), weight = 3 },
+		{ name = "RockCluster", build = wrap(function(cf, s) return Nature.RockCluster(cf, { seed = s }) end), weight = 2 },
+		{ name = "GrassTufts", build = wrap(grassTufts), weight = 3 },
+		{ name = "WhiteFlowers", build = wrap(flowers), weight = 2 },
+	},
+	Ocean = {
+		{ name = "Seaweed", build = wrap(seaweed), weight = 3 },
+		{ name = "CoralBlock", build = wrap(coral), weight = 3 },
+		{ name = "Shells", build = wrap(shells), weight = 2 },
+		{ name = "SmallChest", build = wrap(smallChest), weight = 1 },
+		{ name = "StoneArch", build = wrap(function(cf) local m = arch("StoneArch", 20, 16, 2.4, c("#9AA3AD")) return finish(m, cf) end), weight = 0, landmark = true },
+	},
+	Taiga = {
+		{ name = "SnowyPine", build = wrap(function(cf, s) return finish(pine("SnowyPine", 16, true, s), cf) end), weight = 4 },
+		{ name = "SnowyRocks", build = wrap(function(cf, s) return Nature.RockCluster(cf, { seed = s, color = c("#E6EEF5"), colorDark = c("#AEB8C4") }) end), weight = 2 },
+		{ name = "IceArch", build = wrap(function(cf) local m = arch("IceArch", 22, 24, 3, c("#BFEFFF"), Enum.Material.Ice, 0.1) return finish(m, cf) end), weight = 0, landmark = true },
+	},
+	Desert = {
+		{ name = "Cactus", build = wrap(cactus), weight = 3 },
+		{ name = "SandBlocks", build = wrap(sandBlocks), weight = 2 },
+		{ name = "Pyramid", build = wrap(pyramid), weight = 0, landmark = true },
+		{ name = "Bones", build = wrap(bones), weight = 2 },
+	},
+	Volcano = {
+		{ name = "BlackRocks", build = wrap(blackRocks), weight = 3 },
+		{ name = "LavaChannel", build = wrap(lavaChannel), weight = 2 },
+		{ name = "AshTree", build = wrap(function(cf, s) local m = Nature.VoxelTree(cf, { seed = s, leaf = c("#6E6E73"), leafLight = c("#8E8E94") }) m.Name = "AshTree" for _, p in m:GetDescendants() do if p:IsA("BasePart") and p.Name == "Trunk" then p.Color = c("#1A1A1F") end end return m end), weight = 2 },
+	},
+	Hell = {
+		{ name = "Obelisk", build = wrap(obelisk), weight = 3 },
+		{ name = "Torch", build = wrap(torch), weight = 3 },
+		{ name = "RedWrappedPillar", build = wrap(redPillar), weight = 2 },
+		{ name = "Tombstone", build = wrap(function(cf, s) return tombstone(cf, s) end), weight = 2 },
+		{ name = "DeadTree", build = wrap(deadTree), weight = 2 },
+		{ name = "MarbleColumn", build = wrap(marbleColumn), weight = 2 },
+	},
+	["Mythical Paradise"] = {
+		{ name = "CrystalTree", build = wrap(crystalTree), weight = 3 },
+		{ name = "FloatingCrystal", build = wrap(floatingCrystal), weight = 2 },
+		{ name = "GlowingMushroom", build = wrap(mushroom), weight = 3 },
+		{ name = "IcicleFringe", build = wrap(icicleFringe), weight = 1 },
+	},
+	["Shadow Realm"] = {
+		{ name = "GhostSpire", build = wrap(ghostSpire), weight = 3 },
+		{ name = "PowerPylon", build = wrap(pylon), weight = 1 },
+		{ name = "Gravestone", build = wrap(function(cf, s) return tombstone(cf, s, c("#2A2E3A")) end), weight = 3 },
+		{ name = "FogPatch", build = wrap(fogPatch), weight = 1 },
+	},
+	["Harvest Fields"] = {
+		{ name = "Cornstalks", build = wrap(cornstalks), weight = 4 },
+		{ name = "Scarecrow", build = wrap(scarecrow), weight = 1 },
+		{ name = "HayBale", build = wrap(hayBale), weight = 2 },
+		{ name = "ShortFence", build = wrap(shortFence), weight = 2 },
+	},
+	["Phantom Harbor"] = {
+		{ name = "DockCrane", build = wrap(dockCrane), weight = 1 },
+		{ name = "Mast", build = wrap(mast), weight = 2 },
+		{ name = "Container", build = wrap(container), weight = 3 },
+		{ name = "GhostTree", build = wrap(ghostTree), weight = 2 },
+		{ name = "HazardGantry", build = wrap(hazardGantry), weight = 0, landmark = true },
+	},
+	["Nuclear Wasteland"] = {
+		{ name = "Skyscraper", build = wrap(skyscraper), weight = 3 },
+		{ name = "ClockTower", build = wrap(clockTower), weight = 0, landmark = true },
+		{ name = "OverpassBridge", build = wrap(overpass), weight = 1 },
+		{ name = "RustyCar", build = wrap(rustyCar), weight = 2 },
+		{ name = "HazardBarrel", build = wrap(hazardBarrel), weight = 3 },
+		{ name = "NeonCrystal", build = wrap(greenCrystal), weight = 2 },
+		{ name = "GlowPipe", build = wrap(glowPipe), weight = 2 },
+		{ name = "CoolingTowerFactory", build = wrap(coolingFactory), weight = 0, landmark = true },
+	},
+	["Cursed Carnival"] = {
+		{ name = "LampPost", build = wrap(function(cf) return Nature.LampPost(cf) end), weight = 3 },
+		{ name = "BigTopTent", build = wrap(bigTop), weight = 2 },
+		{ name = "FerrisWheel", build = wrap(ferrisWheel), weight = 0, landmark = true },
+		{ name = "Drum", build = wrap(drum), weight = 2 },
+		{ name = "WhiteCart", build = wrap(whiteCart), weight = 2 },
+		{ name = "FaceGate", build = wrap(faceGate), weight = 0, landmark = true },
+		{ name = "FlagBunting", build = wrap(bunting), weight = 2 },
+		{ name = "VictorianBuilding", build = wrap(victorian), weight = 2 },
+	},
+	["Starfall Heights"] = {
+		{ name = "FloatingIsland", build = wrap(floatingIsland), weight = 2 },
+		{ name = "StarPillar", build = wrap(starPillar), weight = 3 },
+		{ name = "FallingStars", build = wrap(fallingStars), weight = 1 },
+	},
+	Frozen = {
+		{ name = "IceCrystalCluster", build = wrap(function(cf, s) return finish(crystalCluster("IceCrystalCluster", { c("#BFF4FF"), c("#7FD8FF") }, s, false, 1.2), cf) end), weight = 3 },
+		{ name = "SnowDrift", build = wrap(snowDrift), weight = 3 },
+		{ name = "FrozenTree", build = wrap(frozenTree), weight = 3 },
+		{ name = "IceArch", build = wrap(function(cf) local m = arch("IceArch", 22, 24, 3, c("#D6F6FF"), Enum.Material.Ice, 0.1) return finish(m, cf) end), weight = 0, landmark = true },
+	},
+}
+
+Kits.Order = { "Savanna", "Ocean", "Taiga", "Desert", "Volcano", "Hell", "Mythical Paradise", "Shadow Realm", "Harvest Fields", "Phantom Harbor", "Nuclear Wasteland", "Cursed Carnival", "Starfall Heights", "Frozen" }
+
+function Kits.worldKit(name: string)
+	return Kits.Kits[name] or {}
+end
+
+return Kits
+]]></ProtectedString></Properties></Item></Item><Item class="ModuleScript" referent="RBX0000000B"><Properties><string name="Name">Palette</string><ProtectedString name="Source"><![CDATA[-- Palette: every color of the map and models in one table (prompt 4, section 0).
+-- Tune colors here; builders never hard-code a hex value that lives in this table.
+
+local function hex(s: string): Color3
+	return Color3.fromHex(s)
+end
+
+local Palette = {
+	-- Map
+	GrassLight = hex("#63DD5F"),
+	GrassDark = hex("#48C952"),
+	GrassHighlight = hex("#8FE48D"),
+	CliffA = hex("#5A4E61"),
+	CliffB = hex("#4A3F4F"),
+	PathTan = hex("#E0A860"),
+	PathTanDark = hex("#C98B4A"),
+	TanBrick = hex("#C9A46B"),
+	FenceBlue = hex("#4FA3E8"),
+	FenceBrown = hex("#8B5A3C"),
+	StallRed = hex("#D83A3A"),
+	StallBlue = hex("#3C8DE0"),
+	White = hex("#F5F5F5"),
+	Gold = hex("#F2C14E"),
+	IceCyan = hex("#67E8F9"),
+	Navy = hex("#1F3A8A"),
+	Black = hex("#14161C"),
+
+	-- Golf practice station only
+	NeonMagenta = hex("#FF2BD6"),
+	MatPink = hex("#E23DC4"),
+	NearBlack = hex("#14101F"),
+	BullseyeRed = hex("#E53935"),
+
+	-- Shared extras
+	WoodBrown = hex("#8B5A3C"),
+	WoodDark = hex("#5E3A24"),
+	MetalGrey = hex("#9AA3AD"),
+	ShaftBrown = hex("#4A2E1C"),
+	TreeGreen = hex("#2F7D32"),
+	TreeGreenLight = hex("#3F9A43"),
+	Trunk = hex("#6B4226"),
+	Rock = hex("#8C8F99"),
+	RockDark = hex("#6B6E78"),
+	Snow = hex("#FFFFFF"),
+	PlacementRed = hex("#FF3B3B"),
+	AdventRed = hex("#C62828"),
+	BoardOrange = hex("#F5A623"),
+	BoardGreen = hex("#4CAF50"),
+	BoardPurple = hex("#9C5BD4"),
+	NoobYellow = hex("#F5CD30"),
+	NoobBlue = hex("#0D69AC"),
+	NoobGreen = hex("#4B974B"),
+	SellPink = hex("#FF6FAE"),
+	ShopTextBlue = hex("#BFE6FF"),
+}
+
+-- Stud look (prompt 4, section 0): one tiled stud texture on top faces and brick walls.
+-- 3014551673 is the "Stud (Transparent)" image (2 x 2 studs per image).
+Palette.StudTexture = "rbxassetid://3014551673"
+Palette.StudsPerTile = 2
+Palette.StudTransparency = 0.55
+
+-- Optional checker texture. Leave empty to build checker floors from tiles (merged per row).
+-- To save parts on huge floors, upload `tools/checker_8x8.png` and paste its image id here.
+Palette.CheckerTexture = ""
+
+return Palette
+]]></ProtectedString></Properties></Item></Item></Item><Item class="ServerScriptService" referent="RBX0000000F"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX0000000E"><Properties><string name="Name">ModelShowcase</string><ProtectedString name="Source"><![CDATA[-- ModelShowcase (prompt 4, section 0): builds every model once on a grid with a floating name,
+-- on a plain studded baseplate, so all models can be checked at once. Press Play in Studio.
+-- Set ENABLED to false once the real map (prompt 1) is built.
+
+local ENABLED = true
+local INCLUDE_WORLD_KITS = true
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Lighting = game:GetService("Lighting")
+
+if not ENABLED then
+	return
+end
+
+local ModelLibrary = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ModelLibrary"))
+local Build = ModelLibrary.Build
+
+-- ground and spawn (only if the place has none)
+if not workspace:FindFirstChild("ShowcaseGround") then
+	local ground = Build.brick(Vector3.new(420, 2, 1500), Color3.fromHex("#8E9099"), CFrame.new(120, -1, 680), workspace, { name = "ShowcaseGround" })
+	ground.Locked = true
+end
+if not workspace:FindFirstChildWhichIsA("SpawnLocation", true) then
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Anchored = true
+	spawn.Size = Vector3.new(8, 1, 8)
+	spawn.CFrame = CFrame.new(120, 0.5, -40)
+	spawn.Neutral = true
+	spawn.Parent = workspace
+end
+
+-- bright daytime look with a soft bloom (the real map sets its own lighting in prompt 1)
+Lighting.ClockTime = 14
+Lighting.Brightness = 2.5
+Lighting.OutdoorAmbient = Color3.fromRGB(150, 150, 160)
+if not Lighting:FindFirstChildOfClass("BloomEffect") then
+	local bloom = Instance.new("BloomEffect")
+	bloom.Intensity = 0.6
+	bloom.Size = 24
+	bloom.Threshold = 1.6
+	bloom.Parent = Lighting
+end
+
+ModelLibrary.buildShowcase(workspace, { includeKits = INCLUDE_WORLD_KITS })
+]]></ProtectedString></Properties></Item></Item><Item class="StarterPlayer" referent="RBX00000012"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX00000011"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX00000010"><Properties><string name="Name">AmbientAnimator</string><ProtectedString name="Source"><![CDATA[-- AmbientAnimator: plays the small idle motions the models ask for with attributes, on the
+-- client only, so the server never runs per-frame loops for decoration.
+--   Bob   = amplitude in studs (gentle up/down, 2 s cycle)
+--   Spin  = degrees per second around Y
+--   Pulse = true: transparency breathes (neon pads, rings)
+-- Only objects within 150 studs of the camera are animated (prompt 1, performance).
+
+local RunService = game:GetService("RunService")
+
+local RANGE = 150
+local tracked: { [Instance]: { base: CFrame, bob: number, spin: number, pulse: boolean, baseT: { [BasePart]: number }, phase: number } } = {}
+
+local function pivotOf(inst: Instance): CFrame?
+	if inst:IsA("Model") then
+		return inst:GetPivot()
+	elseif inst:IsA("BasePart") then
+		return inst.CFrame
+	end
+	return nil
+end
+
+local function track(inst: Instance)
+	if tracked[inst] then
+		return
+	end
+	local bob = inst:GetAttribute("Bob")
+	local spin = inst:GetAttribute("Spin")
+	local pulse = inst:GetAttribute("Pulse")
+	if not bob and not spin and not pulse then
+		return
+	end
+	local base = pivotOf(inst)
+	if not base then
+		return
+	end
+	local baseT = {}
+	if pulse then
+		if inst:IsA("BasePart") then
+			baseT[inst] = inst.Transparency
+		end
+		for _, d in inst:GetDescendants() do
+			if d:IsA("BasePart") then
+				baseT[d] = d.Transparency
+			end
+		end
+	end
+	tracked[inst] = {
+		base = base,
+		bob = tonumber(bob) or 0,
+		spin = tonumber(spin) or 0,
+		pulse = pulse == true,
+		baseT = baseT,
+		phase = (base.Position.X + base.Position.Z) * 0.05,
+	}
+end
+
+for _, d in workspace:GetDescendants() do
+	track(d)
+end
+workspace.DescendantAdded:Connect(function(d)
+	-- wait one frame so builders can finish setting attributes and children
+	task.defer(track, d)
+end)
+workspace.DescendantRemoving:Connect(function(d)
+	tracked[d] = nil
+end)
+
+RunService.RenderStepped:Connect(function()
+	local cam = workspace.CurrentCamera
+	if not cam then
+		return
+	end
+	local camPos = cam.CFrame.Position
+	local t = os.clock()
+	for inst, info in tracked do
+		if not inst.Parent then
+			tracked[inst] = nil
+			continue
+		end
+		if (info.base.Position - camPos).Magnitude > RANGE then
+			continue
+		end
+		if info.bob ~= 0 or info.spin ~= 0 then
+			local cf = info.base * CFrame.new(0, math.sin(t * math.pi + info.phase) * info.bob, 0) * CFrame.Angles(0, math.rad(info.spin * t), 0)
+			if inst:IsA("Model") then
+				inst:PivotTo(cf)
+			elseif inst:IsA("BasePart") then
+				inst.CFrame = cf
+			end
+		end
+		if info.pulse then
+			local k = (math.sin(t * 2 + info.phase) + 1) / 2
+			for part, baseT in info.baseT do
+				part.Transparency = math.clamp(baseT + k * 0.25, 0, 1)
+			end
+		end
+	end
+end)
+]]></ProtectedString></Properties></Item></Item></Item></roblox>

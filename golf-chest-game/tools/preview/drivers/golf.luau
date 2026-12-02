@@ -1,0 +1,23 @@
+local Golf = require(game.ReplicatedStorage.Shared.ModelLibrary.Golf)
+local list = {}
+local chest = Golf.GolfTreasureChest(CFrame.new(0, 1.8, 0))
+local tee = Golf.Tee(CFrame.new(0, 0, 0))
+table.insert(list, {model = tee})
+table.insert(list, {model = chest, label = "GolfTreasureChest"})
+table.insert(list, {model = Golf.PracticeChest(CFrame.new(6, 0, 0)), label = "Practice"})
+table.insert(list, {model = Golf.GolfClub(CFrame.new(-5, 5.6, 0)), label = "Club"})
+table.insert(list, {model = Golf.GolfBall(CFrame.new(-3, 0, -2))})
+for t = 2, 10 do
+  table.insert(list, {model = Golf.GolfTreasureChest(CFrame.new((t - 6) * 6, 0, 10), {tier = t})})
+end
+local tall = Golf.GolfTreasureChest(CFrame.new(14, 0, 0))
+Golf.setHeight(tall, 14, 1.4)
+table.insert(list, {model = tall, label = "setHeight"})
+local sil = Golf.GolfTreasureChest(CFrame.new(-12, 0, 0))
+Golf.setSilhouette(sil, true)
+table.insert(list, {model = sil, label = "Silhouette"})
+local open = Golf.GolfTreasureChest(CFrame.new(22, 0, 0))
+Golf.openChest(open, {instant = true})
+table.insert(list, {model = open})
+__dumpModels(list)
+__flush()

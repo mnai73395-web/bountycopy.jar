@@ -1,0 +1,13 @@
+local Build = require(game.ReplicatedStorage.Shared.ModelLibrary.Build)
+local Palette = require(game.ReplicatedStorage.Shared.Palette)
+local m, root = Build.model("Smoke")
+Build.brick(Vector3.new(4, 2, 4), Palette.StallRed, CFrame.new(0, 1, 0), m)
+Build.checker(Vector3.new(16, 1, 16), Palette.GrassLight, Palette.GrassDark, 4, CFrame.new(0, -0.5, 0), m)
+Build.cylinder(2, 3, Palette.Gold, CFrame.new(5, 1.5, 0), m)
+Build.stairRim(16, 8, 4, CFrame.new(0, 0, 8), m)
+local b = Build.part(Vector3.new(1,1,1), Palette.White, CFrame.new(0,4,0), m)
+Build.billboard(b, {{text="SELL", color=Palette.SellPink}})
+m.Parent = workspace
+print("parts", Build.partCount(m))
+__dumpModels({{model=m, label="Smoke"}})
+__flush()

@@ -1,0 +1,8 @@
+local Station = require(game.ReplicatedStorage.Shared.ModelLibrary.PracticeStation)
+local Build = require(game.ReplicatedStorage.Shared.ModelLibrary.Build)
+local Palette = require(game.ReplicatedStorage.Shared.Palette)
+local m = Station.GolfPracticeStation(CFrame.new(0, 0, 0))
+local ground = Build.checker(Vector3.new(64, 1, 56), Palette.GrassLight, Palette.GrassDark, 8, CFrame.new(0, -0.5, 0), nil)
+print("station parts", Build.partCount(m))
+__dumpModels({{model = m}, {model = ground}})
+__flush()
