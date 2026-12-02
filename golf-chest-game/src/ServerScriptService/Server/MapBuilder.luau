@@ -126,7 +126,7 @@ function MapBuilder.buildHub(map: Instance)
 	place(ML.build("EventFreezeCapsule", CFrame.new(66, 0, 44)), props)
 	place(ML.build("QuestNpcDesk", CFrame.new(66, 0, 28) * south), props)
 	place(ML.build("AdventCalendarHouse", CFrame.new(-36, 0, -32) * south), props)
-	place(ML.build("DailyRewardStation", CFrame.new(-22, 0, 40) * south), props)
+	-- daily rewards are GUI only (the Daily button on the left rail), no station in the world
 	place(ML.build("LeaderboardWall", CFrame.new(-30, 0, -78) * south), props)
 	for i, p in { { 48, 64 }, { 74, 62 }, { 58, 70 } } do
 		place(ML.build("BlueCrate", CFrame.new(p[1], 0, p[2]) * CFrame.Angles(0, i * 0.4, 0)), props)

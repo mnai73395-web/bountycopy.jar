@@ -822,6 +822,36 @@ function Windows.start()
 			end
 		end
 	end)
+	-- daily reward is GUI only: a red dot on the rail's Daily button while a reward is ready,
+	-- and the Daily window opens by itself once per session when there is something to claim
+	local autoOpened = false
+	Store.watch(function(view)
+		local hudGui = Windows.guis.FolkHud
+		local tile = hudGui and hudGui:FindFirstChild("TileDaily", true)
+		if tile and tile:IsA("GuiObject") then
+			local dot = tile:FindFirstChild("ReadyDot")
+			if not dot then
+				local d = K.rect(tile, "ReadyDot", 86, -10, 30, 30, 15, tile.ZIndex + 5, C.red[1])
+				K.ink(d, 3)
+				K.text(d, "Bang", "!", 15, 14, 20, tile.ZIndex + 6)
+				dot = d
+			end
+			(dot :: GuiObject).Visible = view.daily.canClaim
+		end
+		if view.daily.canClaim and not autoOpened then
+			autoOpened = true
+			task.delay(4, function()
+				-- wait until the welcome-back window (if any) is closed
+				while Windows.isOpen("WelcomeBack") do
+					task.wait(0.5)
+				end
+				local v = Store.view
+				if v and v.daily.canClaim and not Windows.isOpen("Daily") then
+					Windows.show("Daily", true)
+				end
+			end)
+		end
+	end)
 	Remotes.event("Toast").OnClientEvent:Connect(Windows.toast)
 	Remotes.event("OfflineInfo").OnClientEvent:Connect(Windows.welcomeBack)
 	Remotes.event("Announcement").OnClientEvent:Connect(Windows.announce)

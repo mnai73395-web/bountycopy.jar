@@ -22,7 +22,7 @@ in the order 00_START_HERE asks for: **models (04) → plan (01) → lucky syste
   daily reward, windows, toasts and every kit button. The Settings sliders drive the buses.
 - **The sound ids are not filled in** (no ids were invented): see `AUDIO_MANIFEST.md` for what to search
   and where to paste. Until then every sound is silent and the game works as before.
-- Daily reward: CLAIM flips today's card, bursts confetti and flies each reward to its HUD counter
+- Daily reward is GUI only (no station in the map): the Daily button on the left rail shows a red dot when a reward is ready, and the window opens by itself once per session. CLAIM flips today's card, bursts confetti and flies each reward to its HUD counter
   (bigger on day 7).
 
 ## Phase 4: the animations
