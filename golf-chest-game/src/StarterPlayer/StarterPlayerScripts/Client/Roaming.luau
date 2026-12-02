@@ -11,6 +11,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ML = require(Shared.ModelLibrary)
 local Remotes = require(Shared.Remotes)
+local GameSounds = require(script.Parent.GameSounds)
 
 local Roaming = {}
 
@@ -183,6 +184,9 @@ end)
 Remotes.event("PetPlaced").OnClientEvent:Connect(function(_userId, uid, _petId, _variant, point)
 	if type(uid) == "string" and typeof(point) == "Vector3" then
 		dropAt[uid] = point
+		if _userId == game:GetService("Players").LocalPlayer.UserId then
+			task.delay(0.4, GameSounds.play, "PetPlace")
+		end
 	end
 end)
 

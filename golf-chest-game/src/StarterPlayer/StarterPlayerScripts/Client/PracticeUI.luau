@@ -17,6 +17,7 @@ local Format = require(Shared.Format)
 local Icons = require(Shared.Config.IconConfig)
 local Store = require(script.Parent.Store)
 local Inventory = require(script.Parent.Inventory)
+local GameSounds = require(script.Parent.GameSounds)
 
 local K = UI.kit
 local C = UI.COLOR
@@ -249,6 +250,7 @@ Remotes.event("BoostOffer").OnClientEvent:Connect(function(id, window)
 	ringStroke.Color = Color3.new(1, 1, 1)
 	TweenService:Create(ring, TweenInfo.new(window, Enum.EasingStyle.Linear), { Size = UDim2.fromScale(1, 1) }):Play()
 	PracticeUI.boostShown:Fire()
+	GameSounds.play("BoostAppear")
 	task.delay(math.max(0, window - 1.5), function()
 		if boostId == id then
 			ringStroke.Color = C.red[1]
@@ -270,6 +272,7 @@ end)
 local function clickBoost()
 	if boostId then
 		Remotes.event("BoostClick"):FireServer(boostId)
+		GameSounds.play("BoostClaim")
 		boostId = nil
 		boost.Visible = false
 		centerPop("BOOST!", C.gold[1])

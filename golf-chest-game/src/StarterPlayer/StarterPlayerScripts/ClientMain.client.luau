@@ -17,6 +17,7 @@ task.spawn(function()
 end)
 
 local Client = script.Parent:WaitForChild("Client")
+require(Client.GameSounds).start()
 local Store = require(Client.Store)
 local Windows = require(Client.Windows)
 Windows.start()

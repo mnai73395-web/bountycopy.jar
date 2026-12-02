@@ -19,6 +19,7 @@ local ProductConfig = require(Shared.Config.ProductConfig)
 local MapConfig = require(Shared.Config.MapConfig)
 local Catalog = require(Shared.PetCatalog)
 local Store = require(script.Parent.Store)
+local GameSounds = require(script.Parent.GameSounds)
 
 local K = UI.kit
 local C = UI.COLOR
@@ -63,6 +64,7 @@ function Windows.show(name: string, on: boolean)
 		end
 	end
 	if gui.Enabled ~= on then
+		GameSounds.SFX.playUI(on and "WindowOpen" or "WindowClose")
 		UI.show(gui, on)
 		Windows.opened:Fire(name, on)
 	end
@@ -330,7 +332,14 @@ local function buildSettings()
 				{ id = "tutorial", kind = "button", title = "Replay Tutorial", desc = "Watch the guide again", label = "REPLAY", color = C.gold },
 			} },
 		} })
-	end, { __settings = true, change = function() end, press = function(id)
+	end, { __settings = true, change = function(id, value)
+		if id == "music" then
+			GameSounds.setVolume("Music", value)
+		elseif id == "sfx" then
+			GameSounds.setVolume("SFX", value)
+			GameSounds.setVolume("UI", value)
+		end
+	end, press = function(id)
 		if id == "tutorial" then
 			Windows.show("Settings", false)
 			Windows.replayTutorial:Fire()
@@ -416,6 +425,14 @@ local function buildDaily(view: any)
 		c.Size = UDim2.fromOffset(cw, 470)
 		return gui
 	end, { claim = function()
+		local v = Store.view
+		if not v or not v.daily.canClaim then
+			GameSounds.SFX.playUI("UIError")
+			return
+		end
+		local g = Windows.guis.Daily
+		local card = g and g:FindFirstChild("Day" .. v.daily.nextDay, true)
+		task.spawn(Windows.playDailyClaim, card and card:IsA("GuiObject") and card or nil, v.daily.nextDay)
 		Remotes.event("ClaimDaily"):FireServer()
 	end })
 end
@@ -455,6 +472,7 @@ function Windows.welcomeBack(info: any)
 		return gui
 	end, {
 		claim = function()
+			GameSounds.play("GoldShower")
 			Remotes.event("ClaimOffline"):FireServer(false)
 			Windows.show("WelcomeBack", false)
 			Windows.offlineClaimed:Fire(false)
@@ -474,6 +492,7 @@ function Windows.welcomeBack(info: any)
 	-- count up over 1.5 s
 	local value = Instance.new("NumberValue")
 	value.Changed:Connect(function(v)
+		GameSounds.play("CoinCount")
 		if amountLabel then
 			amountLabel.Text = Format.money(v)
 			local drop = amountLabel.Parent and amountLabel.Parent:FindFirstChild("AmountDrop")
@@ -485,6 +504,196 @@ function Windows.welcomeBack(info: any)
 	TweenService:Create(value, TweenInfo.new(1.5, Enum.EasingStyle.Quad), { Value = info.earned }):Play()
 end
 Windows.offlineClaimed = Instance.new("BindableEvent")
+
+----------------------------------------------------------------------------------------
+-- Daily reward claim animation (prompt 2, section 10.3): the card flips (0.4 s), confetti bursts,
+-- each reward icon flies in a curve with a trail (0.6 s) to its place in the HUD. Day 7 is bigger.
+-- Played on an overlay, so the window can rebuild underneath when the server answers.
+----------------------------------------------------------------------------------------
+local function hudTarget(kind: string): GuiObject?
+	local hudGui = pg:FindFirstChild("GameHud")
+	local stats = hudGui and hudGui:FindFirstChild("Stats")
+	if not stats then
+		return nil
+	end
+	local key = "Money"
+	if kind == "trainingBoost" or kind == "luckBoost" then
+		key = "Power"
+	elseif kind == "extraChest" or kind == "pet" then
+		key = "Backpack"
+	end
+	local t = stats:FindFirstChild(key)
+	return t and t:IsA("GuiObject") and t or nil
+end
+
+local function iconFor(kind: string): string
+	return Icons.get(({ money = "cash", trainingBoost = "boost", luckBoost = "luck", extraChest = "chest", pet = "animals" })[kind] or "gift")
+end
+
+-- a face built with scale-based layout, so squashing its width really flips it
+local function flipFace(parent: Instance, pal: any, title: string, icon: string, footer: string)
+	local f = Instance.new("Frame")
+	f.Name = "Face"
+	f.AnchorPoint = Vector2.new(0.5, 0.5)
+	f.Position = UDim2.fromScale(0.5, 0.5)
+	f.Size = UDim2.fromScale(1, 1)
+	f.BorderSizePixel = 0
+	f.Parent = parent
+	K.round(f, 14)
+	K.ink(f, 5)
+	K.grad(f, pal[1], pal[2])
+	K.studs(f, Vector2.new(48, 48), 0.7, 13)
+	local function label(text: string, y: number, h: number)
+		local l = Instance.new("TextLabel")
+		l.BackgroundTransparency = 1
+		l.AnchorPoint = Vector2.new(0.5, 0.5)
+		l.Position = UDim2.fromScale(0.5, y)
+		l.Size = UDim2.fromScale(0.9, h)
+		l.Text = text
+		l.TextScaled = true
+		l.FontFace = K.FONT
+		l.TextColor3 = Color3.new(1, 1, 1)
+		l.ZIndex = 3
+		l.Parent = f
+		local s = Instance.new("UIStroke")
+		s.Name = "UIStroke"
+		s.Thickness = 3
+		s.LineJoinMode = Enum.LineJoinMode.Bevel
+		s.Parent = l
+	end
+	label(title, 0.13, 0.16)
+	local img = Instance.new("ImageLabel")
+	img.BackgroundTransparency = 1
+	img.AnchorPoint = Vector2.new(0.5, 0.5)
+	img.Position = UDim2.fromScale(0.5, 0.48)
+	img.Size = UDim2.fromScale(0.75, 0.42)
+	img.ScaleType = Enum.ScaleType.Fit
+	img.Image = icon
+	img.ZIndex = 3
+	img.Parent = f
+	label(footer, 0.84, 0.16)
+	return f
+end
+
+function Windows.playDailyClaim(card: GuiObject?, day: number)
+	local items = E.Daily.days[day] or {}
+	local overlay = Instance.new("ScreenGui")
+	overlay.Name = "DailyClaimFx"
+	overlay.IgnoreGuiInset = true
+	overlay.DisplayOrder = 80
+	overlay.ResetOnSpawn = false
+	overlay.Parent = pg
+	local vs = workspace.CurrentCamera.ViewportSize
+	local center = card and (card.AbsolutePosition + card.AbsoluteSize / 2) or vs / 2
+	local size = card and card.AbsoluteSize or Vector2.new(140, 250)
+	if card then
+		card.Visible = false
+	end
+	local big = day == 7
+	-- day 7: spinning rays behind the card
+	if big then
+		local rays = K.art(overlay, "Rays", UI.ART.rays, center.X, center.Y, size.Y * 2.6, 1, 0.1)
+		rays.ImageColor3 = C.gold[1]
+		task.spawn(function()
+			while rays.Parent do
+				rays.Rotation += 2
+				task.wait()
+			end
+		end)
+	end
+	local holder = Instance.new("Frame")
+	holder.Name = "Card"
+	holder.BackgroundTransparency = 1
+	holder.AnchorPoint = Vector2.new(0.5, 0.5)
+	holder.Position = UDim2.fromOffset(center.X, center.Y)
+	holder.Size = UDim2.fromOffset(size.X, size.Y)
+	holder.ZIndex = 2
+	holder.Parent = overlay
+	local front = flipFace(holder, C.gold, "DAY " .. day, Icons.get(day == 7 and "chest" or "gift"), "TODAY")
+	-- lift, flip to the back, settle
+	GameSounds.play("DailyFlip")
+	local grow = big and 1.35 or 1.15
+	TweenService:Create(holder, TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(size.X * grow, size.Y * grow) }):Play()
+	task.wait(0.15)
+	local half = TweenService:Create(holder, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Size = UDim2.fromOffset(0, size.Y * grow) })
+	half:Play()
+	half.Completed:Wait()
+	front:Destroy()
+	local first = items[1]
+	flipFace(holder, C.lime, "CLAIMED!", iconFor(first and first.kind or "gift"), "✓")
+	TweenService:Create(holder, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(size.X * grow, size.Y * grow) }):Play()
+	task.wait(0.2)
+	-- confetti
+	GameSounds.play("Confetti")
+	local colors = { C.pink[1], C.gold[1], C.blue[1], C.lime[1], C.purple[1] }
+	for i = 1, big and 70 or 36 do
+		local p = Instance.new("Frame")
+		p.BorderSizePixel = 0
+		p.BackgroundColor3 = colors[(i % #colors) + 1]
+		p.Size = UDim2.fromOffset(math.random(8, 14), math.random(14, 22))
+		p.AnchorPoint = Vector2.new(0.5, 0.5)
+		p.Position = UDim2.fromOffset(center.X, center.Y)
+		p.Rotation = math.random(0, 360)
+		p.ZIndex = 5
+		p.Parent = overlay
+		local vx, vy = (math.random() - 0.5) * 900, -math.random(300, 800)
+		task.spawn(function()
+			local t0 = os.clock()
+			while os.clock() - t0 < 1.3 and p.Parent do
+				local t = os.clock() - t0
+				p.Position = UDim2.fromOffset(center.X + vx * t, center.Y + vy * t + 900 * t * t)
+				p.Rotation += 12
+				p.BackgroundTransparency = math.max(0, (t - 0.8) / 0.5)
+				task.wait()
+			end
+			p:Destroy()
+		end)
+	end
+	-- each reward flies in a curve with a trail to its HUD counter
+	for i, item in items do
+		task.delay((i - 1) * 0.25, function()
+			local target = hudTarget(item.kind)
+			local to = target and (target.AbsolutePosition + target.AbsoluteSize / 2) or Vector2.new(120, vs.Y - 80)
+			local icon = K.art(overlay, "Reward", iconFor(item.kind), center.X, center.Y, 90, 6)
+			GameSounds.play("RewardFly")
+			local t0 = os.clock()
+			local lastGhost = 0
+			while os.clock() - t0 < 0.6 do
+				local a = (os.clock() - t0) / 0.6
+				local e = a * a * (3 - 2 * a)
+				local p = center:Lerp(to, e) + Vector2.new(0, -math.sin(a * math.pi) * 220)
+				icon.Position = UDim2.fromOffset(p.X, p.Y)
+				icon.Size = UDim2.fromOffset(90 * (1 - a * 0.45), 90 * (1 - a * 0.45))
+				if os.clock() - lastGhost > 0.03 then
+					lastGhost = os.clock()
+					local ghost = icon:Clone()
+					ghost.ImageTransparency = 0.5
+					ghost.ZIndex = 5
+					ghost.Parent = overlay
+					TweenService:Create(ghost, TweenInfo.new(0.25), { ImageTransparency = 1, Size = UDim2.fromOffset(20, 20) }):Play()
+					task.delay(0.25, function()
+						ghost:Destroy()
+					end)
+				end
+				task.wait()
+			end
+			icon:Destroy()
+			GameSounds.play("CoinPickup")
+			if target then
+				local s = target:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+				s.Parent = target
+				s.Scale = 1.2
+				TweenService:Create(s, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+			end
+		end)
+	end
+	task.delay(1.6 + #items * 0.25, function()
+		overlay:Destroy()
+	end)
+	task.delay(0.9, function()
+		TweenService:Create(holder, TweenInfo.new(0.3), { Size = UDim2.fromOffset(0, 0) }):Play()
+	end)
+end
 
 ----------------------------------------------------------------------------------------
 -- toasts (short messages at the top)
@@ -500,6 +709,13 @@ function Windows.toast(text: string, kind: string?)
 		toastGui = g
 	end
 	local pal = ({ error = C.red, money = C.lime, reward = C.gold, luck = C.purple })[kind or ""] or C.blue
+	if kind == "error" then
+		GameSounds.SFX.playUI("UIError")
+	elseif kind == "money" or kind == "reward" then
+		GameSounds.SFX.playUI("CoinPickup")
+	elseif kind == "luck" then
+		GameSounds.play("LuckUsed")
+	end
 	local holder = Instance.new("Frame")
 	holder.BackgroundTransparency = 1
 	holder.AnchorPoint = Vector2.new(0.5, 0)
@@ -555,6 +771,7 @@ function Windows.announce(info: any)
 	K.text(f, "Pet", name, 400, 70, 34, 5, C.gold[1])
 	K.text(f, "Odds", string.upper(Format.odds(info.odds or 1)), 400, 108, 22, 5)
 	TweenService:Create(holder, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0, 70) }):Play()
+	GameSounds.play("Announcement")
 	task.delay(5, function()
 		local tw = TweenService:Create(holder, TweenInfo.new(0.3), { Position = UDim2.new(0.5, 0, 0, -160) })
 		tw:Play()

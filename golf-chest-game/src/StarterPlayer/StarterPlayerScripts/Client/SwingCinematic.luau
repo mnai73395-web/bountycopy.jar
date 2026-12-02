@@ -24,6 +24,7 @@ local Cfg = require(Shared.Config.SwingConfig)
 local Store = require(script.Parent.Store)
 local Windows = require(script.Parent.Windows)
 local Inventory = require(script.Parent.Inventory)
+local GameSounds = require(script.Parent.GameSounds)
 
 local K = UI.kit
 local C = UI.COLOR
@@ -302,10 +303,12 @@ end
 local tier = 0
 local function setOdds(n: number, flashIt: boolean?)
 	setLabel(oddsText, Format.odds(n))
+	GameSounds.play("CounterTick")
 	pillPop.Scale = 1.08
 	TweenService:Create(pillPop, TweenInfo.new(0.05), { Scale = 1 }):Play()
 	if flashIt then
 		tier += 1
+		GameSounds.tier(tier)
 		local col = Cfg.tierColors[math.min(tier, #Cfg.tierColors)]
 		if tier > #Cfg.tierColors then
 			col = Color3.fromHSV((os.clock() * 0.5) % 1, 0.8, 1)
@@ -412,6 +415,8 @@ end
 ----------------------------------------------------------------------------------------
 local function cleanup()
 	run.cancel = true
+	GameSounds.heartbeat(false)
+	GameSounds.duck(false)
 	for _, c in run.conns or {} do
 		c:Disconnect()
 	end
@@ -522,6 +527,7 @@ local function phaseAim(): (number?, number?)
 	tapText.Visible = false
 	luckBadge.Visible = false
 	if value >= Cfg.perfectFrom then
+		GameSounds.play("PerfectSting")
 		capGlow.BackgroundTransparency = 0
 		popText("PERFECT!", C.lime[1], 0.8)
 	end
@@ -558,6 +564,7 @@ local function phaseSwing()
 		h.OutlineColor = C.lime[1]
 		h.Parent = chest
 		burst(teePos + Vector3.new(0, 2, 0), 14, C.lime[1], 4, 0.3)
+		GameSounds.play("LuckUsed")
 	end
 	-- backswing: camera arcs toward a low side view
 	local start = run.camCf
@@ -571,6 +578,7 @@ local function phaseSwing()
 		return
 	end
 	-- downswing: fast, white swoosh, camera pushes in
+	GameSounds.play("GolfSwing")
 	if grip and grip:IsA("Motor6D") then
 		TweenService:Create(grip, TweenInfo.new(Cfg.downswing, Enum.EasingStyle.Quad), { C1 = CFrame.Angles(math.rad(60), 0, 0) }):Play()
 	end
@@ -581,7 +589,8 @@ local function phaseSwing()
 	end) then
 		return
 	end
-	-- impact: hit-stop, shockwave, star flash, sparks, squash, shake, dust
+	-- impact: hit-stop, shockwave, star flash, sparks, squash, shake, dust (the crack plays at the freeze)
+	GameSounds.play("GolfImpact")
 	ringFx(CFrame.new(teePos + Vector3.new(0, 1, 0)) * CFrame.Angles(math.rad(90), 0, 0), Color3.new(1, 1, 1), 0.3, 4, 0.35)
 	burst(teePos + Vector3.new(0, 1.5, 0), 12, Color3.fromHex("FFF27A"), 5, 0.25)
 	burst(teePos, 8, Color3.fromHex("C9A46B"), 3, 0.4, { material = Enum.Material.Plastic, up = 0.4 })
@@ -608,6 +617,7 @@ local function phaseSwing()
 	tr.Transparency = NumberSequence.new(0.2, 1)
 	tr.Parent = trail
 	run.trail = trail
+	GameSounds.play("ChestFlyWhoosh")
 	TweenService:Create(camera, TweenInfo.new(0.15), { FieldOfView = Cfg.launchFov }):Play()
 end
 
@@ -687,6 +697,7 @@ local function phaseLanding(): boolean
 		return true
 	end
 	chest:PivotTo(CFrame.new(ground + Vector3.new(0, 2.3 * 0.6, 0)))
+	GameSounds.play("ChestThud")
 	ringFx(CFrame.new(ground + Vector3.new(0, 0.2, 0)), Color3.fromHex("C9B48A"), 1, 7, 0.6, 0.6)
 	burst(ground + Vector3.new(0, 1, 0), 6, Color3.fromHex("F2C14E"), 3, 0.35, { material = Enum.Material.Metal })
 	shake(2, 0.2)
@@ -716,6 +727,9 @@ local function phaseBlackChest(result: any): boolean
 	own(cc)
 	TweenService:Create(cc, TweenInfo.new(0.4), { Brightness = Cfg.dimBrightness * 0.5, Saturation = Cfg.dimSaturation }):Play()
 	setVignette(true)
+	-- quiet: the music ducks and a low heartbeat starts
+	GameSounds.duck(true)
+	GameSounds.heartbeat(true)
 	if wait(Cfg.silhouette) then
 		return true
 	end
@@ -734,6 +748,7 @@ local function phaseBlackChest(result: any): boolean
 	local startH = 4.6 * 0.6
 	local camFrom = camera.CFrame
 	local pulse = 0
+	GameSounds.play("ChestGrow")
 	if animate(Cfg.growTime, function(a)
 		local e = easeOutBack(a)
 		local h = startH + (target - startH) * e
@@ -761,6 +776,7 @@ local function phaseOpen(result: any): boolean
 	local base = chest:GetPivot()
 	for beat = 1, Cfg.rattleBeats do
 		seam.Transparency = 0
+		GameSounds.play("ChestRattle", { pitch = 1 + beat * 0.05 })
 		if animate(Cfg.rattleTime / Cfg.rattleBeats, function(a)
 			local k = beat * 0.15 * (1 - a)
 			chest:PivotTo(base * CFrame.new((math.random() - 0.5) * k, math.sin(a * math.pi) * 0.4, 0))
@@ -772,6 +788,17 @@ local function phaseOpen(result: any): boolean
 	end
 	chest:PivotTo(base)
 	-- burst: flash, lid blasts off, light column, splinters and coins
+	GameSounds.heartbeat(false)
+	GameSounds.play("ChestBurst")
+	if v.gold then
+		GameSounds.play("GoldShower")
+	end
+	if v.diamond then
+		GameSounds.play("DiamondShimmer")
+	end
+	if v.giant then
+		GameSounds.play("GiantBoom")
+	end
 	local flashColor = v.diamond and Cfg.diamondFlash or (v.gold and Cfg.goldFlash or Color3.new(1, 1, 1))
 	flash.BackgroundColor3 = flashColor
 	flash.BackgroundTransparency = 0
@@ -800,6 +827,8 @@ local function phaseOpen(result: any): boolean
 		TweenService:Create(cc, TweenInfo.new(0.5), { Brightness = 0, Saturation = 0 }):Play()
 	end
 	setVignette(false)
+	GameSounds.duck(false)
+	GameSounds.play("PetPop")
 	local pet = ML.makePet(result.pet.id, v)
 	own(pet)
 	local _, size = pet:GetBoundingBox()
@@ -879,6 +908,7 @@ local function phaseReveal(result: any)
 	K.text(odds, "Text", string.upper(Format.odds(result.oddsDenominator or 1)), 95, 31, 22, 32, Color3.fromRGB(30, 30, 40))
 	TweenService:Create(sc, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 	burst(at + Vector3.new(0, size.Y * 0.6, 0), 16, rarityCol, 6, 0.3)
+	GameSounds.play("RevealSting")
 	-- tap skips the rest of the reveal
 	local t0 = os.clock()
 	local tapped = false
@@ -900,6 +930,7 @@ local function phaseReturn(result: any)
 	flash.BackgroundColor3 = Color3.new(1, 1, 1)
 	flash.BackgroundTransparency = 1
 	TweenService:Create(flash, TweenInfo.new(Cfg.returnFlash), { BackgroundTransparency = 0 }):Play()
+	GameSounds.play("ReturnWhoosh")
 	task.wait(Cfg.returnFlash + 0.1)
 	-- back to normal; the pet icon flies into its inventory slot with NEW
 	local uid = result.pet and result.pet.uid

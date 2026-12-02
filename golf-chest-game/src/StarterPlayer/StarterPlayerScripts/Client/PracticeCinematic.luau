@@ -12,6 +12,7 @@ local ML = require(Shared.ModelLibrary)
 local Remotes = require(Shared.Remotes)
 local Cfg = require(Shared.Config.SwingConfig).practice
 local Store = require(script.Parent.Store)
+local GameSounds = require(script.Parent.GameSounds)
 
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
@@ -166,6 +167,7 @@ local function playHit(info: any)
 	inAir += 1
 	local start = (teeChest :: Model):GetPivot()
 	-- spawn pop
+	GameSounds.play("PracticePop")
 	chest:PivotTo(start)
 	chest:ScaleTo(0.1)
 	for i = 1, 4 do
@@ -176,6 +178,7 @@ local function playHit(info: any)
 	-- impact: micro push and sparks
 	task.wait(0.28)
 	fovKick = 2
+	GameSounds.play("PracticeHit")
 	sparkle(start.Position, Color3.fromHex("FFE27A"), 7, 2.5)
 	-- target: bullseye on PERFECT, otherwise a random spot on the net
 	local target
@@ -199,6 +202,12 @@ local function playHit(info: any)
 	end
 	-- net impact: flash and ripple
 	netRipple(net, target, Color3.fromHex("FF2BD6"))
+	GameSounds.play("NetTock")
+	if info.perfect then
+		GameSounds.play("PerfectSting")
+		-- the combo chime rises with each bullseye in a row
+		GameSounds.play("ComboChime", { pitch = 1.059 ^ math.min(((info.combo or 1) - 1) * 2, 10) })
+	end
 	if info.perfect then
 		sparkle(target, Color3.fromHex("FFE600"), 18, 5)
 		local rings = find(st, "Bullseye", "GlowRing")
@@ -270,6 +279,7 @@ local function strips(st: Model): { BasePart }
 end
 
 local function levelUp()
+	GameSounds.play("LevelUp")
 	local st = station()
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -311,6 +321,7 @@ local function levelUp()
 end
 
 local function stationUpgrade()
+	GameSounds.play("StationUpgrade")
 	local st = station()
 	if not st then
 		return

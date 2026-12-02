@@ -20,6 +20,7 @@ local Cfg = require(Shared.Config.SwingConfig)
 local Windows = require(script.Parent.Windows)
 local PracticeUI = require(script.Parent.PracticeUI)
 local SwingCinematic = require(script.Parent.SwingCinematic)
+local GameSounds = require(script.Parent.GameSounds)
 
 local K = UI.kit
 local player = Players.LocalPlayer
@@ -57,6 +58,7 @@ local function freePet(result: any)
 	local box = ML.build("FreePetGiftBox", CFrame.new(at))
 	box.Parent = workspace
 	local landed = false
+	GameSounds.play("GiftWhistle")
 	ML.dropGift(box, Vector3.new(at.X, at.Y, at.Z), function()
 		landed = true
 	end)
@@ -64,7 +66,9 @@ local function freePet(result: any)
 	while not landed and os.clock() - t0 < 2 do
 		task.wait()
 	end
+	GameSounds.play("ChestThud")
 	task.wait(0.3)
+	GameSounds.play("GiftOpen")
 	ML.openGift(box)
 	task.wait(0.6)
 	-- the pet pops out (60 % strength), then a short reveal card
@@ -73,6 +77,7 @@ local function freePet(result: any)
 	local _, size = pet:GetBoundingBox()
 	pet:PivotTo(CFrame.new(at + Vector3.new(0, size.Y / 2 + 4, 0)))
 	pet.Parent = workspace
+	GameSounds.play("PetPop")
 	pet:ScaleTo(scale0 * 0.1)
 	for i = 1, 10 do
 		pet:ScaleTo(scale0 * (i / 10))

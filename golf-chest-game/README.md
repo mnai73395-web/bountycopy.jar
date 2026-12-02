@@ -13,6 +13,18 @@ in the order 00_START_HERE asks for: **models (04) → plan (01) → lucky syste
 | 3 | `03_lucky_system_prompt.md`: odds, 500 pets | Done |
 | 4 | `02_animation_prompt.md`: cutscenes | **Done** (see below) |
 
+## Sounds and the daily reward flip
+
+- `Client/GameSounds` (on the LihFolkSFX module): 41 sounds with buses (SFX, UI, Music), round-robin
+  takes, cooldowns and voice limits, wired into the swing cutscene (whoosh, crack, counter ticks and
+  rising tier chimes, thud, heartbeat with the music ducked, rattles, burst, Giant / Gold / Diamond
+  sweeteners, pop, fanfare), practice (pop, hit, net, combo chime, level up, upgrade), boost, gift box,
+  daily reward, windows, toasts and every kit button. The Settings sliders drive the buses.
+- **The sound ids are not filled in** (no ids were invented): see `AUDIO_MANIFEST.md` for what to search
+  and where to paste. Until then every sound is silent and the game works as before.
+- Daily reward: CLAIM flips today's card, bursts confetti and flies each reward to its HUD counter
+  (bigger on day 7).
+
 ## Phase 4: the animations
 
 - `Client/SwingCinematic`: the whole swing (phases A-H): black fade, behind-the-shoulder camera,
