@@ -23,9 +23,12 @@ Windows.start()
 require(Client.Hud)
 require(Client.Inventory)
 local PracticeUI = require(Client.PracticeUI)
+require(Client.PracticeCinematic)
+require(Client.SwingCinematic)
 require(Client.Interact)
 require(Client.Roaming)
 require(Client.Tutorial)
+require(Client.DebugPanel) -- Studio only
 
 -- "your pets make $x per hour while you are offline" tips (prompt 1, section 7.8)
 local OfflineConfig = require(ReplicatedStorage.Shared.Config.OfflineConfig)

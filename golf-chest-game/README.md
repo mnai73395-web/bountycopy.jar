@@ -10,8 +10,26 @@ in the order 00_START_HERE asks for: **models (04) → plan (01) → lucky syste
 | 0 | Language check | Done: all four prompts are English already |
 | 1 | `04_models_prompt.md`: all models | Done |
 | 2 | `01_plan_prompt.md`: map, GUI, money loop | Done |
-| 3 | `03_lucky_system_prompt.md`: odds, 500 pets | **Done** (see below) |
-| 4 | `02_animation_prompt.md`: cutscenes | Last |
+| 3 | `03_lucky_system_prompt.md`: odds, 500 pets | Done |
+| 4 | `02_animation_prompt.md`: cutscenes | **Done** (see below) |
+
+## Phase 4: the animations
+
+- `Client/SwingCinematic`: the whole swing (phases A-H): black fade, behind-the-shoulder camera,
+  golf club prop, vertical meter (PERFECT at 19+), Luck Hit badge (idle / armed / used), odds preview,
+  letterbox; backswing, downswing, hit-stop, shockwave, sparks, squash, shake, trail, FOV jump;
+  chest-cam flight through the real worlds with the odds pill counting from the server's keyframes
+  (pops, tier flashes, world name and tint per zone); landing; black chest with white outline that
+  trembles and grows into a 40-stud tower (70 for Giant); three rattle beats, flash, lid blast, light
+  column, splinters and coins, Giant / Gold / Diamond effects; reveal with rings, name, income and
+  odds; white flash back to the hub and the pet flies into its inventory slot. Tap to skip after the
+  landing. Cleanup restores camera, HUD, controls and lighting on skip, death or leaving.
+- `Client/PracticeCinematic`: over-the-shoulder camera, pooled practice chests flying into the net,
+  net ripple, bullseye stars, combo beam, level-up ring and strip sweep, station upgrade, idle breathing.
+- Free pet: golden gift drops from the sky and opens; 1 in 10,000+ plays the black chest instead.
+- `Client/DebugPanel` (Studio only, DEBUG button top right): practice hits, flights, counter tests,
+  Giant / Gold / Diamond, skip test, landing world box.
+- All timings and colours: `Shared/Config/SwingConfig.luau`.
 
 ## Phase 3: the lucky system
 
