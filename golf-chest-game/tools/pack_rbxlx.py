@@ -94,6 +94,10 @@ def main():
             services.append(folder_item(svc, "".join(inner), cls=svc))
         else:
             services.append(folder_item(svc, build_dir(p), cls=svc))
+    preview = os.path.join(ROOT, "build", "map_preview.xml")
+    if os.path.exists(preview):
+        # a visible copy of the map for Edit mode (made by tools/bake_preview.py)
+        services.insert(0, folder_item("Workspace", open(preview, encoding="utf8").read(), cls="Workspace"))
     xml = (
         '<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" '
         'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '

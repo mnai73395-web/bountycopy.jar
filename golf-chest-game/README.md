@@ -9,9 +9,29 @@ in the order 00_START_HERE asks for: **models (04) → plan (01) → lucky syste
 |---|---|---|
 | 0 | Language check | Done: all four prompts are English already |
 | 1 | `04_models_prompt.md`: all models | Done |
-| 2 | `01_plan_prompt.md`: map, GUI, money loop | **Done** (see below) |
-| 3 | `03_lucky_system_prompt.md`: odds, 500 pets | Later |
+| 2 | `01_plan_prompt.md`: map, GUI, money loop | Done |
+| 3 | `03_lucky_system_prompt.md`: odds, 500 pets | **Done** (see below) |
 | 4 | `02_animation_prompt.md`: cutscenes | Last |
+
+## Phase 3: the lucky system
+
+- `tools/generate_pets.py` writes `Shared/Pets.luau`: 500 pets (36 per world, 32 in Frozen), seeded,
+  asserted (counts, unique ids and names, every world's odds sum to 1, no names from the video).
+- `Server/LuckySystem`: luck = chest x boost x friends x Luck Hit (capped at 10,000), pet weight
+  (1/baseOdds) x luck^(tier/14), independent Giant / Gold / Diamond (Diamond beats Gold), finalN,
+  odds-counter keyframes (`Shared/OddsCounter`), Luck Hit charges, free pets (luck 1, tier cap),
+  rare openings (1 in 1M+) logged and announced to the server.
+- `ModelLibrary/PetModels`: makePet builds each pet from its archetype (25 body plans), palette and
+  features; Giant x2, Gold metal, Diamond glass, made in code. `previews/pets.png` shows all 25.
+- Tests: `require(game.ServerScriptService.Server.LuckyTests).run()` (passes with 1,000,000 rolls on
+  all 14 worlds; it also runs here with `tools/preview`).
+- Chest prices: base raised from 1,000 to 20,000 so the first upgrade lands at ~34 min (target 30-60).
+
+## Why the Workspace looked empty
+
+The game builds its map from scripts. The place file now also carries `Workspace.MapPreview`, a
+plain copy of the map so you can see it in Edit mode; `Main` deletes it on Play and builds the
+working map. An unpublished place has no DataStores, so saving now falls back to memory at once.
 
 ## Phase 2: what runs now
 

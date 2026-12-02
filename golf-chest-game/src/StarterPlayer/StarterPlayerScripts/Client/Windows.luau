@@ -290,7 +290,15 @@ local function buildIndex(view: any)
 				rarity = kitRarity(pet.tier),
 				art = Icons.get("animals"),
 				found = d ~= nil,
-				desc = Catalog.rarityName(pet.tier) .. (world.limited and " - LIMITED" or ""),
+				desc = Catalog.rarityName(pet.tier) .. (world.limited and " - LIMITED" or "") .. (d and ("  |  " .. table.concat((function()
+					local f = {}
+					for _, k in { "normal", "giant", "gold", "diamond" } do
+						if d[k] then
+							table.insert(f, string.upper(k))
+						end
+					end
+					return f
+				end)(), " ")) or ""),
 				stats = { { "CHANCE", Format.odds(pet.baseOdds) }, { "INCOME", Format.money(pet.baseIncome) .. "/s" } },
 			})
 		end
@@ -515,6 +523,47 @@ function Windows.toast(text: string, kind: string?)
 end
 
 ----------------------------------------------------------------------------------------
+-- server-wide banner for very rare openings: clover, <PLAYER> OPENED, <VARIANT> <PET>, 1 IN <N>
+----------------------------------------------------------------------------------------
+function Windows.announce(info: any)
+	if type(info) ~= "table" then
+		return
+	end
+	local g = Instance.new("ScreenGui")
+	g.Name = "Announcement"
+	g.ResetOnSpawn = false
+	g.DisplayOrder = 70
+	g.IgnoreGuiInset = true
+	g.Parent = pg
+	local holder = Instance.new("Frame")
+	holder.BackgroundTransparency = 1
+	holder.AnchorPoint = Vector2.new(0.5, 0)
+	holder.Position = UDim2.new(0.5, 0, 0, -160)
+	holder.Size = UDim2.fromOffset(0, 0)
+	holder.Parent = g
+	local w = 760
+	K.shadow(holder, "Banner", -w / 2, 0, w, 130, 18, 1)
+	local f = K.rect(holder, "Banner", -w / 2, 0, w, 130, 18, 2, C.green[3])
+	K.ink(f, 5)
+	local face = K.rect(f, "Face", 0, 0, w, 124, 17, 2)
+	K.grad(face, C.green[1], C.green[2])
+	K.studs(face, Vector2.new(48, 48), 0.7, 17)
+	K.rays(f, 70, 62, 170, 3, C.lime[1])
+	K.sticker(f, "Clover", Icons.get("luck"), 70, 62, 100, 4, true)
+	K.text(f, "Who", string.upper(tostring(info.player)) .. " OPENED", 400, 30, 28, 5)
+	local name = ((info.variant and info.variant ~= "") and (info.variant .. " ") or "") .. string.upper(tostring(info.pet))
+	K.text(f, "Pet", name, 400, 70, 34, 5, C.gold[1])
+	K.text(f, "Odds", string.upper(Format.odds(info.odds or 1)), 400, 108, 22, 5)
+	TweenService:Create(holder, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0, 70) }):Play()
+	task.delay(5, function()
+		local tw = TweenService:Create(holder, TweenInfo.new(0.3), { Position = UDim2.new(0.5, 0, 0, -160) })
+		tw:Play()
+		tw.Completed:Wait()
+		g:Destroy()
+	end)
+end
+
+----------------------------------------------------------------------------------------
 -- keep data windows in step with the server view
 ----------------------------------------------------------------------------------------
 local function sig(view: any, keys: { string }): string
@@ -558,6 +607,7 @@ function Windows.start()
 	end)
 	Remotes.event("Toast").OnClientEvent:Connect(Windows.toast)
 	Remotes.event("OfflineInfo").OnClientEvent:Connect(Windows.welcomeBack)
+	Remotes.event("Announcement").OnClientEvent:Connect(Windows.announce)
 end
 
 return Windows

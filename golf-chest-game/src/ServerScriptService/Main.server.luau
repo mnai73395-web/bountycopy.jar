@@ -8,6 +8,12 @@ local RunService = game:GetService("RunService")
 local Server = script.Parent:WaitForChild("Server")
 require(ReplicatedStorage.Shared.Remotes) -- create the remotes first
 
+-- Workspace.MapPreview is only a picture of the map for Edit mode; the working map is built now
+local preview = workspace:FindFirstChild("MapPreview")
+if preview then
+	preview:Destroy()
+end
+
 local MapBuilder = require(Server.MapBuilder)
 if not workspace:FindFirstChild("Map") then
 	local t0 = os.clock()
@@ -25,10 +31,12 @@ local Practice = require(Server.Practice)
 local Engagement = require(Server.Engagement)
 local Offline = require(Server.Offline)
 local Products = require(Server.Products)
-local Swing = require(Server.SwingStub)
+local Swing = require(Server.LuckySystem)
+Swing.State = State
 local Tutorial = require(Server.Tutorial)
 
 Engagement.rollFreePet = Swing.rollFreePet
+Engagement.payload = Swing.freePetPayload
 Tutorial.bind(Practice, Swing)
 Economy.onPlaced.Event:Connect(function(player)
 	Tutorial.onPlaced(player)
@@ -46,6 +54,20 @@ local function saveNow(player: Player, release: boolean?)
 end
 Products.saveNow = function(player)
 	task.spawn(saveNow, player)
+end
+-- a new pet is saved within a few seconds, so leaving during the cutscene cannot lose it
+local saveQueued: { [Player]: boolean } = {}
+Swing.saveSoon = function(player)
+	if saveQueued[player] then
+		return
+	end
+	saveQueued[player] = true
+	task.delay(2, function()
+		saveQueued[player] = nil
+		if player.Parent then
+			saveNow(player)
+		end
+	end)
 end
 
 local function onJoin(player: Player)

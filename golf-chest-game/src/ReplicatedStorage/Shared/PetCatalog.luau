@@ -1,35 +1,20 @@
--- PetCatalog: the one place game code reads pet data from.
--- PHASE 2 STAND-IN: a small generated list (8 pets per world) so the money loop, pens and
--- inventory can be played now. Phase 3 (03_lucky_system_prompt) replaces `pets` with the
--- generated 500-pet module; the API below stays the same.
+-- PetCatalog: the one place game code reads pet data from (the 500 generated pets in Pets.luau,
+-- prompt 3 Task 2). Regenerate with tools/generate_pets.py.
 
-local ProgressionConfig = require(script.Parent.Config.ProgressionConfig)
+local LuckyConfig = require(script.Parent.Config.LuckyConfig)
+local pets = require(script.Parent.Pets)
 
 local Catalog = {}
 
-Catalog.Rarities = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Secret", "Divine", "Celestial", "Eternal", "Cosmic", "Supreme", "Sovereign", "Astral" }
+Catalog.Rarities = {}
+for i, t in LuckyConfig.Tiers do
+	Catalog.Rarities[i] = t.name
+end
 
-local pets = {}
-do
-	local id = 0
-	local odds = { 2, 3, 6, 10, 25, 80, 400, 2500 } -- tiers 1,1,2,2,3,4,5,6 (rough stand-in)
-	local tiers = { 1, 1, 2, 2, 3, 4, 5, 6 }
-	for world = 1, 14 do
-		for i = 1, #odds do
-			id += 1
-			local maxTier = math.min(14, 3 + world)
-			local tier = math.min(tiers[i], maxTier)
-			pets[id] = {
-				id = id,
-				name = "Pet " .. id,
-				world = world,
-				tier = tier,
-				baseOdds = odds[i],
-				baseIncome = ProgressionConfig.petBaseIncome(odds[i], world),
-				weightKg = 2 + i,
-			}
-		end
-	end
+local byWorld: { [number]: { any } } = {}
+for _, p in pets do
+	byWorld[p.world] = byWorld[p.world] or {}
+	table.insert(byWorld[p.world], p)
 end
 
 Catalog.pets = pets
@@ -43,13 +28,7 @@ function Catalog.count(): number
 end
 
 function Catalog.byWorld(world: number)
-	local list = {}
-	for _, p in Catalog.pets do
-		if p.world == world then
-			table.insert(list, p)
-		end
-	end
-	return list
+	return byWorld[world] or {}
 end
 
 function Catalog.rarityName(tier: number): string
@@ -63,7 +42,7 @@ function Catalog.incomePerSec(record): number
 		return 0
 	end
 	local m = 1
-	local v = ProgressionConfig.variantIncome
+	local v = { giant = LuckyConfig.Variants.giant.income, gold = LuckyConfig.Variants.gold.income, diamond = LuckyConfig.Variants.diamond.income }
 	if record.giant then
 		m *= v.giant
 	end
@@ -92,13 +71,14 @@ end
 function Catalog.finalOdds(record): number
 	local pet = Catalog.get(record.petId)
 	local n = pet and pet.baseOdds or 1
+	local V = LuckyConfig.Variants
 	if record.giant then
-		n *= 25
+		n *= V.giant.odds
 	end
 	if record.diamond then
-		n *= 1000
+		n *= V.diamond.odds
 	elseif record.gold then
-		n *= 100
+		n *= V.gold.odds
 	end
 	return n
 end

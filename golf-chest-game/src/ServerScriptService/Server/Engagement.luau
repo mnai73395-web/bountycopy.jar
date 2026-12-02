@@ -16,13 +16,15 @@ local Engagement = {}
 Engagement.rollFreePet = function(player: Player, source: string): any?
 	return nil
 end
+Engagement.payload = nil :: ((any, any) -> any)?
 -- called when a pet reward is delivered (the client plays the gift-box animation)
 local function deliverPet(player: Player, roll: any, source: string): boolean
 	local rec = State.addPet(player, roll.petId, roll.variant, source)
 	if not rec then
 		return false
 	end
-	Remotes.event("SwingResult"):FireClient(player, { source = source, pet = { uid = rec.uid, id = rec.petId, variant = roll.variant }, oddsDenominator = roll.finalN })
+	local result = Engagement.payload and Engagement.payload(rec, roll) or { source = source, pet = { uid = rec.uid, id = rec.petId, variant = roll.variant }, oddsDenominator = roll.finalN }
+	Remotes.event("SwingResult"):FireClient(player, result)
 	return true
 end
 

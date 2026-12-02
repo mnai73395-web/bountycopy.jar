@@ -59,13 +59,14 @@ function P.levelForCapacity(cap: number): number
 	return math.max(0, (cap - 4) * 2)
 end
 
--- Chests: chest 1 is the free starter
+-- Chests: chest 1 is the free starter. Prompt 1 gives 1000 * 48^(k-1); the simulator showed the first
+-- upgrade after 8.5 min with the real pets (target 30-60 min), so the base is 20000.
 P.chestCount = 10
 function P.chestPrice(k: number): number
 	if k <= 1 then
 		return 0
 	end
-	return math.floor(1000 * 48 ^ (k - 1) + 0.5)
+	return math.floor(20000 * 48 ^ (k - 1) + 0.5) -- base tuned 1000 -> 20000 by the simulator (phase 3 pet incomes)
 end
 function P.chestLuck(k: number): number
 	return 1.8 ^ (k - 1)

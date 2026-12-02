@@ -17,7 +17,12 @@ local RETRIES = 5
 
 local store: DataStore? = nil
 local memoryOnly = false
-do
+if game.PlaceId == 0 then
+	-- an unpublished place file has no DataStores at all: use memory right away
+	memoryOnly = true
+	warn("[DataService] place is not published: saving to memory only (publish it to save for real)")
+end
+if not memoryOnly then
 	local ok, result = pcall(function()
 		return DataStoreService:GetDataStore(STORE_NAME)
 	end)
@@ -57,7 +62,8 @@ end
 
 local function withRetries(label: string, fn: () -> any): (boolean, any)
 	local lastErr
-	for attempt = 1, RETRIES do
+	local tries = RunService:IsStudio() and 1 or RETRIES -- Studio: fail fast, then fall back to memory
+	for attempt = 1, tries do
 		local ok, result = pcall(fn)
 		if ok then
 			return true, result
@@ -102,9 +108,9 @@ function DataService.load(userId: number): (any?, string?)
 		return loaded
 	end)
 	if not ok then
-		if RunService:IsStudio() and tostring(result):find("403") then
+		if RunService:IsStudio() then
 			memoryOnly = true
-			warn("[DataService] Studio has no API access (Game Settings > Security). Using memory only.")
+			warn("[DataService] DataStores failed in Studio (enable Game Settings > Security > API Services). Using memory only:", result)
 			return DataService.load(userId)
 		end
 		return nil, lockedByOther and "Your data is still open on another server. Please rejoin in a minute." or "Could not load your data. Please rejoin."

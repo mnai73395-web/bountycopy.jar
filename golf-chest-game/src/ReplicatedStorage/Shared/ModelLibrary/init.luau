@@ -19,6 +19,7 @@ local Landmarks = require(script.Landmarks)
 local Characters = require(script.Characters)
 local Nature = require(script.Nature)
 local WorldKits = require(script.WorldKits)
+local PetModels = require(script.PetModels)
 local Palette = require(script.Parent.Palette)
 
 local ModelLibrary = {}
@@ -118,7 +119,15 @@ ModelLibrary.stall = Stalls.stall
 ----------------------------------------------------------------------------------------
 -- Pets: placeholder until the lucky system (prompt 3) registers makePet
 ----------------------------------------------------------------------------------------
-local petBuilder: ((number, any?) -> Model)? = nil
+local petBuilder: ((number, any?) -> Model)? = function(petId: number, variant: any?): Model
+	-- the 500 generated pets (prompt 3); unknown ids fall back to the placeholder
+	local Catalog = require(script.Parent.PetCatalog)
+	local pet = Catalog.get(petId)
+	if pet then
+		return PetModels.make(pet, variant)
+	end
+	return nil :: any
+end
 
 function ModelLibrary.setPetBuilder(fn: (number, any?) -> Model)
 	petBuilder = fn
@@ -144,7 +153,10 @@ end
 
 function ModelLibrary.makePet(petId: number, variant: any?): Model
 	if petBuilder then
-		return petBuilder(petId, variant)
+		local m = petBuilder(petId, variant)
+		if m then
+			return m
+		end
 	end
 	return placeholderPet(petId, variant)
 end

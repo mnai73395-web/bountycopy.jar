@@ -15,6 +15,7 @@ local UserInputService = game:GetService("UserInputService")
 local UI = require(ReplicatedStorage:WaitForChild("FolkStudUI"))
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(Shared.Remotes)
+local ML = require(Shared.ModelLibrary)
 local Format = require(Shared.Format)
 local MapConfig = require(Shared.Config.MapConfig)
 local ProductConfig = require(Shared.Config.ProductConfig)
@@ -165,7 +166,12 @@ Remotes.event("SwingResult").OnClientEvent:Connect(function(result)
 	local sc = K.new("UIScale", {}, holder)
 	sc.Scale = 0.9
 	K.rays(holder, 0, -140, 320, 2, C.gold[1])
-	K.sticker(holder, "Icon", Icons.get("chest"), 0, -140, 150, 4, true)
+	-- the real 3D pet in the card
+	local petView = ML.petIcon(result.pet.id or 1, result.pet.variant or {}, { size = UDim2.fromOffset(260, 260) })
+	petView.AnchorPoint = Vector2.new(0.5, 0.5)
+	petView.Position = UDim2.fromOffset(0, -150)
+	petView.ZIndex = 4
+	petView.Parent = holder
 	K.text(holder, "Name", table.concat(words, " "), 0, 0, 60, 5)
 	local world = MapConfig.world(result.worldIndex or 1)
 	local income = result.pet.incomePerSec or (p and p.income) or 0
