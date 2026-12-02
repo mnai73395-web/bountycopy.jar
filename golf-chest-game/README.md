@@ -8,16 +8,50 @@ in the order 00_START_HERE asks for: **models (04) → plan (01) → lucky syste
 | Phase | Prompt | State |
 |---|---|---|
 | 0 | Language check | Done: all four prompts are English already |
-| 1 | `04_models_prompt.md`: all models | **Done** (this commit) |
-| 2 | `01_plan_prompt.md`: map, GUI, money loop | Next |
+| 1 | `04_models_prompt.md`: all models | Done |
+| 2 | `01_plan_prompt.md`: map, GUI, money loop | **Done** (see below) |
 | 3 | `03_lucky_system_prompt.md`: odds, 500 pets | Later |
 | 4 | `02_animation_prompt.md`: cutscenes | Last |
+
+## Phase 2: what runs now
+
+- **Map** (`Server/MapBuilder`): square floating hub (220 x 220) with a sunken checker plaza, ring wall with
+  stair-step grass drips, the gap and tan path north, all hub props, 8 pens, spawn, then the lane
+  (40 wide, white centre line, tan strips, canyon walls) through all 14 worlds as side zones with
+  their prop kits, signs and entrance labels. Lighting with bloom, atmosphere, clouds; kill plane.
+  Built on server start if the place has no `Workspace.Map`; bake it with
+  `require(game.ServerScriptService.Server.MapBuilder).build()` in the command bar.
+- **Money loop**: pets in your pen pay every second; EQUIP / EQUIP BEST / PICK UP / SELL / SELL ALL;
+  placing with the red circle on your own pen floor; pets roam freely (client-side).
+- **Practice station**: step on the mat, automatic hits at the swing interval, +POWER / +XP,
+  bullseye and combo, level-ups, station look per level, BOOST button every 20 s (server-checked).
+- **Swing**: walk to the tee on the lane bridge, simple aim meter, a pet from the landing world,
+  reveal card, flies into the inventory bar. (Full cutscene: phase 4. Real odds and 500 pets: phase 3.)
+- **Engagement**: friend bonus, daily reward (7 days, UTC, streak), one free pet after 20 min of
+  active play, offline earnings with WELCOME BACK and CLAIM / CLAIM x2, visual tutorial (6 steps).
+- **Saving**: DataStore with session lock, retries, autosave every 60 s, BindToClose.
+- **GUI**: Folk Stud UI kit (`ReplicatedStorage.FolkStudUI`) with icons from the FOLK Icon Pack.
+
+### Set up before publishing
+
+1. **Icons**: the PNGs are in `assets/icons/`. Studio: View > Asset Manager > Bulk Import, then paste
+   each image id into `Shared/Config/IconConfig.luau`. Until then the kit's placeholder art shows.
+2. **Robux products**: create the Developer Products (Luck Hit 8 R$, Offline x2, boost packs) and the
+   two gamepasses, and paste the ids into `ProductConfig.luau` / `OfflineConfig.luau`.
+3. **DataStores in Studio**: Game Settings > Security > Enable Studio Access to API Services
+   (without it, data is kept in memory only and the Output says so).
+
+### Progression simulator
+
+`require(game.ServerScriptService.Server.ProgressionSim).run()` prints the pacing table. Current run
+(stand-in pets): level 10 at 6 min, level 20 at 35 min, level 30 at 5.4 h, world 2 at 5 min, world 4 at
+46 min, first chest upgrade at 18 min (target 30-60 min: re-check after phase 3's real pet incomes).
 
 ## Open it in Roblox Studio
 
 1. Download `build/GolfChest.rbxlx` and open it in Studio (File > Open from File).
-2. Press **Play**. `ServerScriptService/ModelShowcase` builds every model on a grid with its name
-   floating above it, and prints each model's part count to the Output window.
+2. Press **Play**. `ServerScriptService/Main` builds the map and starts the game.
+   (`ModelShowcase` is switched off now; set its `ENABLED = true` to see every model on a grid.)
 3. To build one model from the command bar:
 
 ```lua

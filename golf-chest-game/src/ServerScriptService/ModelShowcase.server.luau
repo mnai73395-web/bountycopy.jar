@@ -2,7 +2,7 @@
 -- on a plain studded baseplate, so all models can be checked at once. Press Play in Studio.
 -- Set ENABLED to false once the real map (prompt 1) is built.
 
-local ENABLED = true
+local ENABLED = false -- the real map is built by Main now; set true to see every model on a grid
 local INCLUDE_WORLD_KITS = true
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
