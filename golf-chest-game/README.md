@@ -15,7 +15,7 @@ in the order 00_START_HERE asks for: **models (04) → plan (01) → lucky syste
 
 ## Sounds and the daily reward flip
 
-- `Client/GameSounds` (on the LihFolkSFX module): 41 sounds with buses (SFX, UI, Music), round-robin
+- `Client/GameSounds` (on the LihFolkSFX module): 36 game sounds plus the module's UI click, hover, error and coin sounds, with buses (SFX, UI, Music), round-robin
   takes, cooldowns and voice limits, wired into the swing cutscene (whoosh, crack, counter ticks and
   rising tier chimes, thud, heartbeat with the music ducked, rattles, burst, Giant / Gold / Diamond
   sweeteners, pop, fanfare), practice (pop, hit, net, combo chime, level up, upgrade), boost, gift box,
