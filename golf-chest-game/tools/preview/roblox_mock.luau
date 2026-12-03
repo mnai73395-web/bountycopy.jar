@@ -470,7 +470,7 @@ local EVENT_NAMES = {
 	InputBegan = true, InputEnded = true, InputChanged = true, Died = true, OnServerEvent = true, OnClientEvent = true,
 	AttributeChanged = true, Event = true, MoveToFinished = true, HoldBegan = true, HoldEnded = true,
 	FocusLost = true, Running = true, StateChanged = true, Ended = true, Played = true, KeyframeReached = true,
-	PromptProductPurchaseFinished = true, MouseMoved = true, MouseWheelForward = true, MouseWheelBackward = true,
+	PromptProductPurchaseFinished = true, PromptGamePassPurchaseFinished = true, PromptPurchaseFinished = true, PlayerRemoving = true, MouseMoved = true, MouseWheelForward = true, MouseWheelBackward = true,
 	Button1Down = true, Button1Up = true, Move = true, TouchStarted = true, TouchMoved = true,
 }
 
@@ -840,6 +840,9 @@ function Inst:ScaleTo(s)
 		p.CFrame = pivot * (CFrame.new(rel.Position * f) * rel.Rotation)
 	end
 	self.__props.__scale = s
+end
+function Inst:Fire(...)
+	self.Event:Fire(...)
 end
 function Inst:Play() end
 function Inst:Stop() end
